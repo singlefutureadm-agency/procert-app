@@ -138,8 +138,10 @@ enum TipoEtapa {
 /// **LEGADO desde 05/12/2026** — substituído pela tabela `Area`, editável pelo
 /// admin. As colunas `papel_responsavel` continuam no banco só para que o
 /// rollback automático do deploy (que volta o código, não o schema) encontre o
-/// que o código anterior lê. Nenhum código novo deve ler nem escrever nelas;
-/// saem numa migration própria, com janela combinada.
+/// que o código anterior lê. Nenhum código novo deve ler nem escrever nelas:
+/// quem as mantém iguais a `area_id` é o trigger `sincroniza_area_legado`
+/// (migration `20261206120000_areas_sincroniza_legado`). Saem numa migration
+/// própria, com janela combinada, que derruba o trigger junto.
 enum PapelFuncional {
   CLIENTE
   TECNICO

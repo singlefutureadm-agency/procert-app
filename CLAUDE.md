@@ -535,7 +535,13 @@ CertificacaoProcesso ──1:N──► MicroEtapaCertificacao   (é o que se ma
 > `FuncionarioArea`. A área com `cliente = true` nasce na migration, é fixa e não
 > recebe pessoa. As colunas `papel_responsavel` **continuam no banco** de propósito
 > (expand-contract: o rollback do CD volta código, não schema) e saem numa
-> migration própria. `conferirAreas()` (`modules/areas`) valida o que entra; na
+> migration própria. Enquanto existirem, o trigger `sincroniza_area_legado`
+> (migration `20261206120000_areas_sincroniza_legado`) mantém `area_id` e
+> `papel_responsavel` iguais nos dois sentidos — o código novo só grava a área,
+> e sem o trigger um rollback veria tudo sem área e o que ele gravasse voltaria
+> sem `area_id`. O mapa é por NOME das cinco áreas originais: área nova ou
+> renomeada grava o enum nulo. **A migration de contract derruba o trigger e a
+> função junto com as colunas.** `conferirAreas()` (`modules/areas`) valida o que entra; na
 > edição da pessoa, só os vínculos NOVOS passam por ela. `areaId` é campo de
 > microetapa e entra nos seis pontos de cópia. Tudo abaixo sobre `PapelFuncional`
 > vale para `Area`.

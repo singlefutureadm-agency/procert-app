@@ -156,6 +156,42 @@ describe('Áreas (e2e)', () => {
     expect(vinculos).toBe(0);
   });
   /**
+   * Expand-contract: enquanto `papel_responsavel` existir, o trigger
+   * `sincroniza_area_legado` mantém as duas colunas iguais. É o que deixa o
+   * rollback do CD (código antigo, schema novo) ver as áreas, e o que impede
+   * o que ele gravar de voltar sem área quando o código novo subir de novo.
+   */
+  it('a área e o enum legado andam juntos nos dois sentidos', async () => {
+    const db = prisma(app);
+    const qual = await db.area.upsert({ where: { nome: 'Qualidade' }, create: { nome: 'Qualidade' }, update: {} });
+    const trilha = await http(app)
+      .post('/api/trilhas')
+      .set(auth(c.admin))
+      .send({ nome: 'Trilha legado', etapas: [{ nome: 'Etapa', areaId: qual.id }] })
+      .expect(201);
+    const versao = await db.modeloTrilha.findFirstOrThrow({ where: { trilhaId: trilha.body.id } });
+
+    // Código novo grava área → o enum acompanha.
+    const etapa = await db.modeloEtapa.findFirstOrThrow({ where: { modeloTrilhaId: versao.id } });
+    expect(etapa.papelResponsavel).toBe('QUALIDADE');
+
+    // Código antigo (rollback) insere só o enum → a área acompanha.
+    const antiga = await db.modeloEtapa.create({
+      data: { modeloTrilhaId: versao.id, nome: 'Gravada pelo código antigo', ordem: 2, papelResponsavel: 'QUALIDADE' },
+    });
+    expect(antiga.areaId).toBe(qual.id);
+
+    // Código antigo troca só o enum → a área segue o enum.
+    const trocada = await db.modeloEtapa.update({ where: { id: antiga.id }, data: { papelResponsavel: null } });
+    expect(trocada.areaId).toBeNull();
+
+    // Área sem equivalente no enum grava o enum nulo.
+    const nova = await db.area.create({ data: { nome: 'Metrologia legado' } });
+    const comNova = await db.modeloEtapa.update({ where: { id: etapa.id }, data: { areaId: nova.id } });
+    expect(comNova.papelResponsavel).toBeNull();
+  });
+
+  /**
    * Responsável por microetapa: a trilha SUGERE a pessoa, o processo copia na
    * abertura e a equipe troca no checklist. A régua é a área efetiva do item.
    */
