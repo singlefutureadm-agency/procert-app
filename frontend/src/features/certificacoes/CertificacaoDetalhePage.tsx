@@ -399,6 +399,26 @@ export function CertificacaoDetalhePage() {
         }
       />
 
+      {/*
+        Processo sem responsável não avisa NINGUÉM sobre documento — nem o
+        ADMIN. É consequência assumida da regra, mas ficava invisível: a equipe
+        aceitava um envio e ninguém entendia por que aviso nenhum apareceu.
+        Uma linha, só para a equipe, no lugar onde a ação acontece.
+      */}
+      {podeEditar && data.processo.responsavel === null && (
+        <p className="aviso-sem-responsavel texto-pequeno">
+          <Icone nome="sino" tamanho={15} />
+          <span>
+            Este processo não tem responsável, então <strong>nenhum aviso de
+            documento é enviado</strong>. Defina um em{' '}
+            <Link to={`/processos/${data.processo.id}/editar`}>
+              editar o processo
+            </Link>
+            .
+          </span>
+        </p>
+      )}
+
       <section className="card vidro">
         <div className="entre">
           <div className="linha-flex">

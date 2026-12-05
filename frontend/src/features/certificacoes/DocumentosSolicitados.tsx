@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import { Link } from 'react-router-dom';
+
 import { Campo } from '@/components/Campo';
 import { CampoArquivo } from '@/components/CampoArquivo';
 import { Icone } from '@/components/Icone';
@@ -87,7 +89,27 @@ export function DocumentosSolicitados({ processoId, etapa, podeAvaliar }: Props)
     onError: (erro) => toast.error(mensagemDeErro(erro)),
   });
 
-  if (pedidos.length === 0) return null;
+  /*
+   * Etapa sem nenhum pedido: a EQUIPE precisa saber que o recurso existe e onde
+   * se liga; o cliente, não.
+   *
+   * Devolver `null` para os dois era o certo em teoria e errado na prática — a
+   * tela ficava igual à de antes da funcionalidade existir, e em 04/12/2026 isso
+   * foi lido como "o cliente não consegue enviar arquivo". Não havia item
+   * pedindo documento em lugar nenhum, e nada na tela dizia isso.
+   */
+  if (pedidos.length === 0) {
+    if (!podeAvaliar) return null;
+
+    return (
+      <p className="texto-pequeno texto-fraco pedidos__vazio">
+        Nenhum item desta etapa pede documento ao cliente. Para solicitar um,
+        marque <strong>Pedir documento</strong> num item do checklist, em{' '}
+        <Link to="/trilhas">Trilhas</Link> — a mudança vale para os processos
+        abertos depois dela.
+      </p>
+    );
+  }
 
   return (
     <div className="pedidos">
