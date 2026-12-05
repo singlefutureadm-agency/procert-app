@@ -457,16 +457,26 @@ export function ChecklistEtapa({
                   {equipe ? (
                     // Item da área do cliente não recebe pessoa da equipe:
                     // a seletora ali só diria "Ninguém na área".
-                    !areas?.find((a) => a.id === (micro.area ?? etapa.etapa.area)?.id)
+                    areas &&
+                    !areas.find((a) => a.id === (micro.area ?? etapa.etapa.area)?.id)
                       ?.cliente && (
                     <>
                       <SeletorResponsavel
                         id={`responsavel-micro-${micro.id}`}
                         rotulo={`Responsável por ${micro.nome}`}
                         areaId={micro.area?.id ?? etapa.etapa.area?.id}
-                        valor={micro.responsavel?.id}
+                        // Otimista enquanto grava: sem isto o `<select>`
+                        // voltava ao valor antigo até a recarga. Não se
+                        // desabilita no envio — desabilitar o controle focado
+                        // joga o foco no <body>.
+                        valor={
+                          definirResponsavel.isPending &&
+                          definirResponsavel.variables?.id === micro.id
+                            ? definirResponsavel.variables.responsavelId
+                            : micro.responsavel?.id
+                        }
                         nomeAtual={micro.responsavel?.nome}
-                        desabilitado={definirResponsavel.isPending || bloqueado}
+                        desabilitado={bloqueado}
                         aoMudar={(responsavelId) =>
                           definirResponsavel.mutate({ id: micro.id, responsavelId })
                         }

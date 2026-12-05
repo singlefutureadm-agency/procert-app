@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { StatusCertificacao } from '@prisma/client';
 import { mockDeep } from 'jest-mock-extended';
 
@@ -82,6 +86,81 @@ describe('MicroEtapasService', () => {
       banco.prisma as unknown as PrismaService,
       documentos,
     );
+  });
+
+  /**
+   * Quem cuida do item. Não é permissão — é endereçamento —, mas a régua da
+   * área precisa valer, senão "Carlos — Qualidade" aparece para quem não é.
+   */
+  describe('definirResponsavel', () => {
+    const micro = (areaItem: number | null, areaEtapa: number | null, cancelado = false) =>
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue({
+        nome: 'Receber amostra',
+        areaId: areaItem,
+        certificacao: {
+          etapa: { areaId: areaEtapa },
+          processo: { canceladoEm: cancelado ? new Date() : null, status: 'ATIVO' },
+        },
+      } as never);
+    const pessoa = (areaIds: number[]) =>
+      banco.prisma.funcionario.findMany.mockResolvedValue([
+        { id: 7, nome: 'Carlos', status: 'ATIVO', areas: areaIds.map((areaId) => ({ areaId })) },
+      ] as never);
+
+    beforeEach(() => {
+      banco.prisma.area.findMany.mockResolvedValue([
+        { id: 3, nome: 'Qualidade' },
+        { id: 9, nome: 'Técnico' },
+      ] as never);
+    });
+
+    it('CLIENTE → 403 sem consultar nada', async () => {
+      await expect(servico.definirResponsavel(5, 7, cliente())).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(banco.prisma.microEtapaCertificacao.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('microetapa inexistente → 404', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(null as never);
+      await expect(servico.definirResponsavel(5, 7, admin())).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('processo cancelado → 400 e não grava', async () => {
+      micro(3, null, true);
+      await expect(servico.definirResponsavel(5, 7, admin())).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(banco.prisma.microEtapaCertificacao.update).not.toHaveBeenCalled();
+    });
+
+    it('item sem área própria usa a da ETAPA', async () => {
+      micro(null, 9);
+      pessoa([3]);
+      await expect(servico.definirResponsavel(5, 7, admin())).rejects.toThrow(
+        'não faz parte da área "Técnico"',
+      );
+    });
+
+    it('a área do item vence a da etapa', async () => {
+      micro(3, 9);
+      pessoa([3]);
+      await servico.definirResponsavel(5, 7, admin());
+      expect(banco.prisma.microEtapaCertificacao.update.mock.calls[0][0].data).toStrictEqual({
+        responsavelId: 7,
+      });
+    });
+
+    it('null desatribui — grava null, não undefined, e não consulta pessoa', async () => {
+      micro(3, null);
+      await servico.definirResponsavel(5, null, admin());
+      expect(banco.prisma.funcionario.findMany).not.toHaveBeenCalled();
+      expect(banco.prisma.microEtapaCertificacao.update.mock.calls[0][0].data).toStrictEqual({
+        responsavelId: null,
+      });
+    });
   });
 
   describe('escopo', () => {

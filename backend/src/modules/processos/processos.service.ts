@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, Role, StatusCertificacao, StatusRegistro } from '@prisma/client';
 
+import { sugestaoValida, vinculosAtivos } from '../areas/areas.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { ModelosTrilhaService } from '../modelos-trilha/modelos-trilha.service';
@@ -184,6 +185,12 @@ export class ProcessosService {
         // `create` por etapa, não `createMany`: as microetapas são relação
         // aninhada e o `createMany` as descartaria sem erro — o processo nasceria
         // com a trilha certa e as checklists vazias.
+        // Sugestão da trilha só vale se a pessoa ainda for ativa e da área.
+        const vinculos = await vinculosAtivos(
+          tx,
+          modelo.etapas.flatMap((e) => e.microEtapas.map((m) => m.responsavelId)),
+        );
+
         for (const etapa of modelo.etapas) {
           await tx.certificacaoProcesso.create({
             data: {
@@ -202,7 +209,11 @@ export class ProcessosService {
                   modeloMicroEtapaId: micro.id,
                   nome: micro.nome,
                   areaId: micro.areaId,
-                  responsavelId: micro.responsavelId,
+                  responsavelId: sugestaoValida(
+                    vinculos,
+                    micro.responsavelId,
+                    micro.areaId ?? etapa.areaId,
+                  ),
                   prazoSlaHoras: micro.prazoSlaHoras,
                   exigeDocumento: micro.exigeDocumento,
                   ordem: micro.ordem,

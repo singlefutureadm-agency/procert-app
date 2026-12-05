@@ -241,5 +241,39 @@ describe('Áreas (e2e)', () => {
       const r2 = await http(app).patch(rota(receber.id)).set(auth(c.admin)).send({ responsavelId: c.funcionarioId }).expect(200);
       expect(r2.body.responsavel.id).toBe(c.funcionarioId);
     });
+
+    it('quem saiu da área: a trilha segue editável e o processo novo nasce sem ninguém', async () => {
+      const trilha = await http(app)
+        .post('/api/trilhas')
+        .set(auth(c.admin))
+        .send({ nome: 'Trilha da pessoa que saiu', etapas: etapas(c.funcionarioId) })
+        .expect(201);
+      const versao = await prisma(app).modeloTrilha.findFirstOrThrow({ where: { trilhaId: trilha.body.id } });
+
+      // A pessoa deixa a Qualidade depois de sugerida.
+      await prisma(app).funcionarioArea.deleteMany({ where: { funcionarioId: c.funcionarioId } });
+
+      // A tela reenvia a versão inteira: manter não é escolher, e não trava.
+      await http(app)
+        .patch(`/api/modelos-trilha/${versao.id}/etapas`)
+        .set(auth(c.admin))
+        .send({ etapas: etapas(c.funcionarioId) })
+        .expect(200);
+
+      await http(app)
+        .patch(`/api/categorias-processo/${c.categoriaId}/trilha`)
+        .set(auth(c.admin))
+        .send({ trilhaId: trilha.body.id })
+        .expect(200);
+      const processo = await http(app)
+        .post('/api/processos')
+        .set(auth(c.admin))
+        .send({ clienteId: c.clienteDonoId, categoriaId: c.categoriaId, nome: 'Processo sem a pessoa' })
+        .expect(201);
+      const det = await http(app).get(`/api/certificacoes/processo/${processo.body.id}`).set(auth(c.admin)).expect(200);
+      expect(det.body.etapas[0].microEtapas[0].responsavel).toBeNull();
+
+      await prisma(app).funcionarioArea.create({ data: { funcionarioId: c.funcionarioId, areaId: qualidade } });
+    });
   });
 });

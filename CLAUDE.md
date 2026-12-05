@@ -551,6 +551,13 @@ CertificacaoProcesso ──1:N──► MicroEtapaCertificacao   (é o que se ma
 > escreve sempre "Nome — Área" (`rotuloResponsavel`); a escolha que saiu da área
 > continua visível como "(fora da área)" em vez de sumir. `responsavelId` é campo
 > de microetapa: entra nos seis pontos de cópia, como `areaId`.
+>
+> Duas regras de "manter não é escolher": a cópia da sugestão para o processo
+> passa por `sugestaoValida()` — pessoa que saiu da área ou da equipe vira `null`,
+> em vez de o processo nascer com um dono que a régua recusaria; e salvar uma
+> versão editável (`substituirEtapas`) não reconfere área nem par pessoa+área já
+> gravados (`conferirDefinicao(..., gravadas)`), senão uma desativação posterior
+> travaria qualquer edição da trilha.
 
 **`PapelFuncional` NÃO é `Role`. Nunca cruze os dois.** `Role`
 (ADMIN/FUNCIONARIO/CLIENTE) decide o que a pessoa alcança no sistema;

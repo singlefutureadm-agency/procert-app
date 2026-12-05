@@ -46,6 +46,13 @@ describe('SeletorResponsavel', () => {
     expect(screen.getByRole('option', { name: 'Miguel (fora da área)' })).toBeInTheDocument();
   });
 
+  // Antes de a lista chegar, vazia não quer dizer "fora da área".
+  it('enquanto carrega, não acusa "fora da área"', () => {
+    const seletor = montar(7, 'Carlos');
+    expect(seletor.value).toBe('7');
+    expect(screen.queryByText(/fora da área/)).not.toBeInTheDocument();
+  });
+
   it('o rótulo junta pessoa e área no formato único', () => {
     expect(rotuloResponsavel('Miguel', 'Qualidade')).toBe('Miguel — Qualidade');
     expect(rotuloResponsavel('Miguel', null)).toBe('Miguel');

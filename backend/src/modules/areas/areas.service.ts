@@ -125,6 +125,45 @@ export async function conferirResponsaveis(
 }
 
 /**
+ * Áreas de cada pessoa ATIVA entre `ids` — a base de `sugestaoValida`.
+ *
+ * Quem saiu da equipe não entra no mapa: é assim que a sugestão de alguém
+ * desativado deixa de ser copiada.
+ */
+export async function vinculosAtivos(
+  prisma: Prisma.TransactionClient | PrismaService,
+  ids: (number | null | undefined)[],
+): Promise<Map<number, number[]>> {
+  const unicos = [...new Set(ids.filter((id): id is number => !!id))];
+  if (unicos.length === 0) return new Map();
+  const pessoas = await prisma.funcionario.findMany({
+    where: { id: { in: unicos }, status: StatusRegistro.ATIVO },
+    select: { id: true, areas: { select: { areaId: true } } },
+  });
+  return new Map(pessoas.map((p) => [p.id, p.areas.map((v) => v.areaId)]));
+}
+
+/**
+ * A sugestão da trilha, se ela ainda vale; senão `null`.
+ *
+ * A trilha é imutável em uso e a equipe muda: a pessoa sugerida pode ter saído
+ * da área ou sido desativada depois. Copiar assim mesmo faria o processo NASCER
+ * com um responsável que a própria régua recusaria — e "Carlos — Qualidade"
+ * na tela para quem não é mais da Qualidade. Melhor nascer sem ninguém, que a
+ * tela diz e a equipe resolve no checklist.
+ */
+export function sugestaoValida(
+  vinculos: Map<number, number[]>,
+  responsavelId: number | null | undefined,
+  areaId: number | null | undefined,
+): number | null {
+  if (!responsavelId) return null;
+  const areas = vinculos.get(responsavelId);
+  if (!areas) return null;
+  return !areaId || areas.includes(areaId) ? responsavelId : null;
+}
+
+/**
  * Áreas de trabalho da equipe. Ver `Area` no schema.
  *
  * Exclusão só de área sem uso: trilha e checklist guardam a área como FK

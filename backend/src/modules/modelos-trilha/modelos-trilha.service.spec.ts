@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { FaseProcesso, TipoEtapa } from '@prisma/client';
 
-import { ModelosTrilhaService } from './modelos-trilha.service';
+import { conferirDefinicao, ModelosTrilhaService } from './modelos-trilha.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { criarPrismaMock, PrismaMock } from '../../testing/prisma.mock';
 
@@ -569,5 +569,49 @@ describe('ModelosTrilhaService', () => {
 
       await expect(servico.removerVersao(80)).rejects.toThrow(ConflictException);
     });
+  });
+});
+
+/**
+ * A tela reenvia a versão inteira ao salvar. O que já estava gravado não é
+ * reconferido: uma área ou pessoa desativada depois travaria qualquer edição
+ * da trilha por um motivo que ninguém escolheu agora.
+ */
+describe('conferirDefinicao — o que já estava gravado', () => {
+  let banco: PrismaMock;
+  let prisma: PrismaService;
+  const etapas = [
+    {
+      nome: 'Ensaio',
+      areaId: 9,
+      microEtapas: [{ nome: 'Receber amostra', responsavelId: 7 }],
+    },
+  ] as never;
+
+  beforeEach(() => {
+    banco = criarPrismaMock();
+    prisma = banco.prisma as unknown as PrismaService;
+  });
+
+  it('área e pessoa mantidas não são consultadas', async () => {
+    await conferirDefinicao(prisma, etapas, [
+      { areaId: 9, microEtapas: [{ areaId: null, responsavelId: 7 }] },
+    ]);
+    expect(banco.prisma.area.findMany).not.toHaveBeenCalled();
+    expect(banco.prisma.funcionario.findMany).not.toHaveBeenCalled();
+  });
+
+  it('a mesma pessoa numa área NOVA é escolha nova e é conferida', async () => {
+    banco.prisma.area.findMany.mockResolvedValue([
+      { id: 9, nome: 'Técnico', cliente: false, status: 'ATIVO' },
+    ] as never);
+    banco.prisma.funcionario.findMany.mockResolvedValue([
+      { id: 7, nome: 'Carlos', status: 'ATIVO', areas: [{ areaId: 3 }] },
+    ] as never);
+    await expect(
+      conferirDefinicao(prisma, etapas, [
+        { areaId: 3, microEtapas: [{ areaId: null, responsavelId: 7 }] },
+      ]),
+    ).rejects.toThrow('não faz parte da área "Técnico"');
   });
 });

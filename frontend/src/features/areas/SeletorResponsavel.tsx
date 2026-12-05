@@ -49,8 +49,11 @@ export function SeletorResponsavel({
     enabled: !areaId,
     staleTime: 60_000,
   });
-  const pessoas = (areaId ? daArea.data : equipe.data) ?? [];
-  const foraDaLista = valor && !pessoas.some((p) => p.id === valor);
+  const consulta = areaId ? daArea : equipe;
+  const pessoas = consulta.data ?? [];
+  // Só depois de carregar: lista vazia por carregamento não é "fora da área".
+  const foraDaLista = valor && consulta.isSuccess && !pessoas.some((p) => p.id === valor);
+  const naoCarregou = valor && !consulta.isSuccess;
 
   return (
     <>
@@ -65,6 +68,7 @@ export function SeletorResponsavel({
         onChange={(evento) => aoMudar(evento.target.value ? Number(evento.target.value) : null)}
       >
         <option value="">{areaId && !pessoas.length ? 'Ninguém na área' : 'Sem responsável'}</option>
+        {naoCarregou && <option value={valor}>{nomeAtual ?? '…'}</option>}
         {foraDaLista && (
           <option value={valor}>{nomeAtual ?? `#${valor}`} (fora da área)</option>
         )}

@@ -21,11 +21,14 @@ import type { MicroEtapaEntrada } from '@/types';
 export function EditorMicroEtapas({
   itens,
   areaDaEtapa,
+  nomesResponsaveis,
   aoMudar,
 }: {
   itens: MicroEtapaEntrada[];
   /** A área que o item herda quando não tem a sua — régua do responsável. */
   areaDaEtapa?: number;
+  /** Nome de quem já estava escolhido — a seletora mostra "(fora da área)" com ele. */
+  nomesResponsaveis?: Map<number, string>;
   aoMudar: (itens: MicroEtapaEntrada[]) => void;
 }) {
   const id = useId();
@@ -132,16 +135,22 @@ export function EditorMicroEtapas({
                 }
               />
 
+              {/* Item da área do cliente não recebe pessoa da equipe. */}
+              {!areas?.find((a) => a.id === (item.areaId ?? areaDaEtapa))?.cliente && (
               <SeletorResponsavel
                 id={`${id}-responsavel-${indice}`}
                 rotulo={`Responsável sugerido da microetapa ${indice + 1}`}
                 className="micro-editor__responsavel"
                 areaId={item.areaId ?? areaDaEtapa}
                 valor={item.responsavelId}
+                nomeAtual={
+                  item.responsavelId ? nomesResponsaveis?.get(item.responsavelId) : undefined
+                }
                 aoMudar={(responsavelId) =>
                   alterar(indice, { responsavelId: responsavelId ?? undefined })
                 }
               />
+              )}
 
               {/* Rótulo VISÍVEL, não `apenas-leitor-tela` como os de cima: os
                   outros campos se explicam pelo placeholder, e uma caixa de

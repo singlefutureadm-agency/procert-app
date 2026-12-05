@@ -5,7 +5,12 @@ import {
 } from '@nestjs/common';
 import { StatusRegistro } from '@prisma/client';
 
-import { AreasService, conferirAreas, conferirResponsaveis } from './areas.service';
+import {
+  AreasService,
+  conferirAreas,
+  conferirResponsaveis,
+  sugestaoValida,
+} from './areas.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { criarPrismaMock, PrismaMock } from '../../testing/prisma.mock';
 
@@ -132,6 +137,31 @@ describe('conferirResponsaveis', () => {
     await expect(
       conferirResponsaveis(prisma, [{ responsavelId: 7, areaId: 3, item: 'x' }]),
     ).rejects.toThrow('não encontrado');
+  });
+});
+
+/**
+ * A sugestão da trilha é copiada só se ainda vale. Copiada às cegas, todo
+ * processo novo nasceria com alguém que saiu da área ou da equipe.
+ */
+describe('sugestaoValida', () => {
+  // Carlos (7) é da Qualidade (3); quem está fora do mapa está inativo.
+  const vinculos = new Map([[7, [3]]]);
+
+  it('pessoa ativa da área efetiva → mantida', () => {
+    expect(sugestaoValida(vinculos, 7, 3)).toBe(7);
+  });
+  it('item sem área → qualquer pessoa ativa', () => {
+    expect(sugestaoValida(vinculos, 7, null)).toBe(7);
+  });
+  it('saiu da área → null', () => {
+    expect(sugestaoValida(vinculos, 7, 2)).toBeNull();
+  });
+  it('inativa (fora do mapa) → null', () => {
+    expect(sugestaoValida(vinculos, 8, 3)).toBeNull();
+  });
+  it('sem sugestão → null', () => {
+    expect(sugestaoValida(vinculos, null, 3)).toBeNull();
   });
 });
 

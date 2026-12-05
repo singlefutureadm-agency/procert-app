@@ -166,7 +166,14 @@ export class ModelosTrilhaService {
   async substituirEtapas(modeloId: number, dto: SubstituirEtapasDto) {
     const modelo = await this.garantirEditavel(modeloId);
     garantirEtapaObrigatoria(dto.etapas);
-    await conferirDefinicao(this.prisma, dto.etapas);
+    // O que já estava gravado nesta versão não é reconferido: a tela reenvia a
+    // lista inteira, e uma área ou pessoa desativada depois travaria qualquer
+    // edição da trilha por um motivo que ninguém escolheu agora.
+    const gravadas = await this.prisma.modeloEtapa.findMany({
+      where: { modeloTrilhaId: modeloId },
+      select: { areaId: true, microEtapas: { select: { areaId: true, responsavelId: true } } },
+    });
+    await conferirDefinicao(this.prisma, dto.etapas, gravadas);
 
     // `create` numa transação, e não `createMany`: as microetapas são relação
     // aninhada, e `createMany` as descartaria em silêncio.
@@ -425,17 +432,39 @@ export function garantirEtapaObrigatoria(
 export async function conferirDefinicao(
   prisma: PrismaService,
   etapas: EtapaModeloDto[],
+  /** O que a versão já tinha: mantido, não é escolhido agora e não é reconferido. */
+  gravadas: {
+    areaId: number | null;
+    microEtapas: { areaId: number | null; responsavelId: number | null }[];
+  }[] = [],
 ): Promise<void> {
-  await conferirAreas(prisma, areasDasEtapas(etapas));
+  const areasGravadas = new Set(
+    gravadas.flatMap((e) => [e.areaId, ...e.microEtapas.map((m) => m.areaId)]),
+  );
+  // Par pessoa + área EFETIVA: a mesma pessoa numa área nova é escolha nova.
+  const par = (pessoa: number | null | undefined, area: number | null | undefined) =>
+    `${pessoa}:${area ?? ''}`;
+  const paresGravados = new Set(
+    gravadas.flatMap((e) =>
+      e.microEtapas.map((m) => par(m.responsavelId, m.areaId ?? e.areaId)),
+    ),
+  );
+
+  await conferirAreas(
+    prisma,
+    areasDasEtapas(etapas).filter((area) => !area || !areasGravadas.has(area)),
+  );
   await conferirResponsaveis(
     prisma,
-    etapas.flatMap((etapa) =>
-      (etapa.microEtapas ?? []).map((micro) => ({
-        responsavelId: micro.responsavelId,
-        areaId: micro.areaId ?? etapa.areaId,
-        item: micro.nome,
-      })),
-    ),
+    etapas
+      .flatMap((etapa) =>
+        (etapa.microEtapas ?? []).map((micro) => ({
+          responsavelId: micro.responsavelId,
+          areaId: micro.areaId ?? etapa.areaId,
+          item: micro.nome,
+        })),
+      )
+      .filter((p) => !paresGravados.has(par(p.responsavelId, p.areaId))),
   );
 }
 
