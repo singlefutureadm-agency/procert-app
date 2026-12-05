@@ -107,7 +107,9 @@ function etapa(
 }
 
 function processoFixo(nome: string): Detalhe['processo'] {
-  return { id: 1, nome, descricao: null, fotoUrl: null };
+  // `responsavel` nulo: a planilha não o usa, e o fixture não deve afirmar um
+  // dono que o caso de teste não precisa.
+  return { id: 1, nome, descricao: null, fotoUrl: null, responsavel: null };
 }
 
 function detalhe(etapas: Etapa[], over: Partial<Detalhe> = {}): Detalhe {

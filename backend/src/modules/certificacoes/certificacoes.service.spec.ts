@@ -20,12 +20,18 @@ const TRILHA = 55;
 const CLIENTE_ALHEIO = 200;
 
 /** Resposta mínima de `detalharPorProcesso`, chamado ao fim de `salvar`. */
-const detalheDoProcesso = () => ({
+const detalheDoProcesso = (
+  responsavel: { id: number; nome: string } | null = {
+    id: 7,
+    nome: 'Bruno Analista',
+  },
+) => ({
   id: 1,
   nome: 'Disjuntor DIN 25A',
   descricao: null,
   fotoUrl: null,
   clienteId: CLIENTE_DONO,
+  responsavel,
   cliente: {
     id: CLIENTE_DONO,
     nome: 'Indústria Cliente Ltda',
@@ -1529,6 +1535,39 @@ describe('CertificacoesService', () => {
 
       expect(resultado.adicionadas).toBe(0);
       expect(banco.transacoesAbertas).toBe(0);
+    });
+  });
+
+  /**
+   * O detalhe diz quem é o DONO do processo.
+   *
+   * A timeline é onde o documento é enviado e julgado, e é lá que a equipe
+   * precisa saber que um processo **sem responsável não avisa ninguém** — nem o
+   * ADMIN. Sem este campo no payload a tela não tem como dizer isso, e o
+   * silêncio foi lido como defeito em 04/12/2026: nada na tela explicava por
+   * que nenhum aviso aparecia.
+   */
+  describe('detalharPorProcesso — o dono do processo', () => {
+    it('traz o responsável quando há um', async () => {
+      const detalhe = await servico.detalharPorProcesso(1, admin());
+
+      expect(detalhe.processo.responsavel).toEqual({
+        id: 7,
+        nome: 'Bruno Analista',
+      });
+    });
+
+    it('traz `null` quando não há — e não omite o campo', async () => {
+      // Omitir faria a tela tratar "sem responsável" como dado ausente e não
+      // mostrar nada, que é exatamente o estado mudo que se corrigiu.
+      banco.prisma.processo.findUnique.mockResolvedValue(
+        detalheDoProcesso(null) as never,
+      );
+
+      const detalhe = await servico.detalharPorProcesso(1, admin());
+
+      expect(detalhe.processo.responsavel).toBeNull();
+      expect('responsavel' in detalhe.processo).toBe(true);
     });
   });
 
