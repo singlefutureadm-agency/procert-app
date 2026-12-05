@@ -19,6 +19,12 @@ export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<UsuarioSessao | null>(() => {
+    // Usuário sem token não é sessão: era o estado que prendia o painel em 401
+    // nos navegadores que perderam o token antes da correção do interceptor.
+    if (!tokenStorage.get()) {
+      localStorage.removeItem(CHAVE_USUARIO);
+      return null;
+    }
     const bruto = localStorage.getItem(CHAVE_USUARIO);
     return bruto ? (JSON.parse(bruto) as UsuarioSessao) : null;
   });
