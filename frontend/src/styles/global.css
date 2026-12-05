@@ -1110,6 +1110,12 @@ table.tabela {
   padding: var(--espaco-3);
   border-radius: var(--raio);
   text-align: left;
+  /* Fundo sólido sob o vidro: o painel mora dentro do `.topo.vidro`, e um
+     backdrop-filter aninhado não enxerga a página atrás do cabeçalho. Só com
+     os 7% do vidro, os cartões do dashboard apareciam nítidos sob os avisos. */
+  background:
+    linear-gradient(var(--vidro-fundo-forte), var(--vidro-fundo-forte)),
+    var(--fundo);
 }
 
 .sino__topo {
