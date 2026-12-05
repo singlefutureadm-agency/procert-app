@@ -1,7 +1,7 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { api, tokenStorage } from '@/lib/api';
+import { api, CHAVE_USUARIO, tokenStorage } from '@/lib/api';
 import { queryClient } from '@/lib/queryClient';
 import type { RespostaLogin, Role, UsuarioSessao } from '@/types';
 
@@ -16,8 +16,6 @@ interface AuthContextValue {
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
-
-const CHAVE_USUARIO = 'procert:usuario';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<UsuarioSessao | null>(() => {

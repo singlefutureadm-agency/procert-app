@@ -1,6 +1,7 @@
 import axios, { AxiosError } from 'axios';
 
 const CHAVE_TOKEN = 'procert:token';
+export const CHAVE_USUARIO = 'procert:usuario';
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
@@ -28,6 +29,9 @@ api.interceptors.response.use(
   (erro: AxiosError) => {
     if (erro.response?.status === 401 && tokenStorage.get()) {
       tokenStorage.limpar();
+      // O usuário sai junto: `autenticado` deriva dele, e com ele salvo o login
+      // devolvia ao painel, que pedia sem token e nunca mais via este ramo.
+      localStorage.removeItem(CHAVE_USUARIO);
       if (!window.location.pathname.startsWith('/login')) {
         window.location.href = '/login?sessao=expirada';
       }
