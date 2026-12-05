@@ -2,8 +2,8 @@ import { useId } from 'react';
 
 import { Icone } from '@/components/Icone';
 import { formatarPrazoSla } from '@/lib/formatadores';
-import { ROTULO_PAPEL_FUNCIONAL } from './rotulos';
-import type { MicroEtapaEntrada, PapelFuncional } from '@/types';
+import { OpcoesArea, useAreas } from '@/features/areas/useAreas';
+import type { MicroEtapaEntrada } from '@/types';
 
 /**
  * CRUD do checklist de uma etapa, dentro do modal da etapa.
@@ -25,6 +25,7 @@ export function EditorMicroEtapas({
   aoMudar: (itens: MicroEtapaEntrada[]) => void;
 }) {
   const id = useId();
+  const { data: areas } = useAreas();
 
   function alterar(indice: number, campo: Partial<MicroEtapaEntrada>) {
     aoMudar(itens.map((item, i) => (i === indice ? { ...item, ...campo } : item)));
@@ -86,22 +87,15 @@ export function EditorMicroEtapas({
               </label>
               <select
                 id={`${id}-area-${indice}`}
-                value={item.papelResponsavel ?? ''}
+                value={item.areaId ?? ''}
                 onChange={(evento) =>
                   alterar(indice, {
-                    papelResponsavel:
-                      (evento.target.value || undefined) as PapelFuncional | undefined,
+                    areaId: evento.target.value ? Number(evento.target.value) : undefined,
                   })
                 }
               >
                 <option value="">Área da etapa</option>
-                {(Object.keys(ROTULO_PAPEL_FUNCIONAL) as PapelFuncional[]).map(
-                  (papel) => (
-                    <option key={papel} value={papel}>
-                      {ROTULO_PAPEL_FUNCIONAL[papel]}
-                    </option>
-                  ),
-                )}
+                <OpcoesArea areas={areas} valor={item.areaId} />
               </select>
 
               <label className="apenas-leitor-tela" htmlFor={`${id}-prazo-${indice}`}>

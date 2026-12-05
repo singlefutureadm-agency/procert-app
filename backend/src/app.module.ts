@@ -9,6 +9,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { JANELAS } from './common/limites';
 
+import { AreasModule } from './modules/areas/areas.module';
 import { AparenciaModule } from './modules/aparencia/aparencia.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CategoriasProcessoModule } from './modules/categorias-processo/categorias-processo.module';
@@ -55,6 +56,7 @@ import { UploadsModule } from './modules/uploads/uploads.module';
     RelatoriosModule,
     ContatoModule,
     AparenciaModule,
+    AreasModule,
   ],
   providers: [
     // Ordem importa: autentica, depois autoriza por papel, depois limita taxa.

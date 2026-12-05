@@ -117,6 +117,8 @@ export interface Cliente extends PessoaBase {
 
 export interface Funcionario extends PessoaBase {
   role: Exclude<Role, 'CLIENTE'>;
+  /** Áreas em que trabalha, em ordem alfabética. Eixo de trabalho, não de acesso. */
+  areas: { area: AreaResumo }[];
 }
 
 export type TipoEtapa =
@@ -128,18 +130,27 @@ export type TipoEtapa =
   | 'OUTRO';
 
 /**
- * Papel FUNCIONAL na execução do processo — de quem é a etapa no fluxo.
+ * Área de trabalho — de quem é a etapa no fluxo. Editável pelo admin em
+ * `/areas`; substituiu o enum `PapelFuncional` em 05/12/2026.
  *
  * **Não confundir com `Role`.** `Role` (ADMIN/FUNCIONARIO/CLIENTE) decide o que
- * a pessoa alcança no sistema; este decide quem executa a etapa. Nada aqui
- * concede ou restringe acesso, e nenhuma tela deve tratá-lo como permissão.
+ * a pessoa alcança no sistema; a área decide quem executa a etapa. Nada aqui
+ * concede ou restringe acesso, e nenhuma tela deve tratá-la como permissão.
  */
-export type PapelFuncional =
-  | 'CLIENTE'
-  | 'TECNICO'
-  | 'QUALIDADE'
-  | 'AUDITOR'
-  | 'DIRETORIA';
+export interface Area {
+  id: number;
+  nome: string;
+  /** A área do próprio cliente: não recebe pessoa da equipe, não se exclui. */
+  cliente: boolean;
+  status: StatusRegistro;
+  _count: { funcionarios: number };
+}
+
+/** O que as respostas que citam área trazem: o suficiente para o rótulo. */
+export interface AreaResumo {
+  id: number;
+  nome: string;
+}
 
 /** Bloco do pipeline a que a etapa pertence — as colunas do quadro. */
 export type FaseProcesso =
@@ -166,8 +177,8 @@ export interface ModeloMicroEtapa {
   id: number;
   nome: string;
   ordem: number;
-  /** Área do ITEM. `null` = a mesma da etapa, não "ninguém". */
-  papelResponsavel: PapelFuncional | null;
+  /** Área do ITEM (id). `null` = a mesma da etapa, não "ninguém". */
+  areaId: number | null;
   /** Prazo do ITEM, em horas. Independente do prazo da etapa. */
   prazoSlaHoras: number | null;
   /**
@@ -211,7 +222,7 @@ export interface MicroEtapaCertificacao {
   id: number;
   nome: string;
   ordem: number;
-  papelResponsavel: PapelFuncional | null;
+  area: AreaResumo | null;
   prazoSlaHoras: number | null;
   /** O item é um documento pedido ao cliente. Ver `ModeloMicroEtapa`. */
   exigeDocumento: boolean;
@@ -236,7 +247,7 @@ export interface ModeloEtapa {
   ordem: number;
   tipo: TipoEtapa;
   obrigatoria: boolean;
-  papelResponsavel: PapelFuncional | null;
+  areaId: number | null;
   fase: FaseProcesso;
   /** Prazo alvo em HORAS. Exiba sempre por `formatarPrazoSla`. */
   prazoSlaHoras: number | null;
@@ -248,7 +259,7 @@ export interface ModeloEtapa {
 /** Um item de checklist na escrita da trilha. */
 export interface MicroEtapaEntrada {
   nome: string;
-  papelResponsavel?: PapelFuncional;
+  areaId?: number;
   prazoSlaHoras?: number;
   /** O item é um documento pedido ao cliente. Ver `ModeloMicroEtapa`. */
   exigeDocumento?: boolean;
@@ -260,7 +271,7 @@ export interface EtapaModeloEntrada {
   descricao?: string;
   tipo?: TipoEtapa;
   obrigatoria?: boolean;
-  papelResponsavel?: PapelFuncional;
+  areaId?: number;
   fase?: FaseProcesso;
   prazoSlaHoras?: number;
   exigeDocumento?: boolean;
@@ -418,7 +429,7 @@ export interface Processo {
    * Funcionário DONO do processo — a pessoa que recebe aviso sobre ele.
    * `null` = sem responsável, e a tela marca isso.
    *
-   * **Não é `PapelFuncional`** (a área da etapa) nem a carteira do cliente.
+   * **Não é a área da etapa** nem a carteira do cliente.
    * Também **não restringe acesso**: a equipe segue vendo e avaliando tudo.
    */
   responsavelId: number | null;
@@ -608,7 +619,7 @@ export interface EtapaTimeline {
     tipo: TipoEtapa;
     obrigatoria: boolean;
     exigeDocumento: boolean;
-    papelResponsavel: PapelFuncional | null;
+    area: AreaResumo | null;
     fase: FaseProcesso;
     prazoSlaHoras: number | null;
   };
@@ -703,7 +714,7 @@ export interface CartaoQuadro {
   /**
    * Dono do processo — a PESSOA. `null` = sem responsável.
    *
-   * Convive com `etapaAtual.papelResponsavel`, que é a ÁREA da etapa: "é do
+   * Convive com `etapaAtual.area`, que é a ÁREA da etapa: "é do
    * Carlos, e agora está na mão da Qualidade" são duas informações.
    */
   responsavel: { id: number; nome: string } | null;
@@ -711,7 +722,7 @@ export interface CartaoQuadro {
     id: number;
     nome: string;
     status: StatusCertificacao;
-    papelResponsavel: PapelFuncional | null;
+    area: AreaResumo | null;
   } | null;
   totalEtapas: number;
   etapasAprovadas: number;

@@ -25,6 +25,8 @@ export const chaves = {
      conta no servidor. */
   graficos: ['dashboard', 'graficos'] as const,
   estados: ['estados'] as const,
+  /** Catálogo curto, sem paginação: as seletoras de trilha e cadastro usam a lista inteira. */
+  areas: (apenasAtivas = false) => ['areas', { apenasAtivas }] as const,
   /*
    * O contador do badge tem chave PRÓPRIA, fora do prefixo da lista.
    *

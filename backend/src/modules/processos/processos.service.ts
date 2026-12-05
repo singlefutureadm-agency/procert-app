@@ -201,7 +201,7 @@ export class ProcessosService {
                 create: etapa.microEtapas.map((micro) => ({
                   modeloMicroEtapaId: micro.id,
                   nome: micro.nome,
-                  papelResponsavel: micro.papelResponsavel,
+                  areaId: micro.areaId,
                   prazoSlaHoras: micro.prazoSlaHoras,
                   exigeDocumento: micro.exigeDocumento,
                   ordem: micro.ordem,

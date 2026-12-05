@@ -16,7 +16,12 @@ import {
   VincularCategoriasDto,
 } from './dto/trilha.dto';
 import { EtapaModeloDto } from './dto/modelo-trilha.dto';
-import { garantirEtapaObrigatoria, paraCriacao } from './modelos-trilha.service';
+import { conferirAreas } from '../areas/areas.service';
+import {
+  areasDasEtapas,
+  garantirEtapaObrigatoria,
+  paraCriacao,
+} from './modelos-trilha.service';
 
 /**
  * Resumo por trilha para a listagem não precisar de uma segunda consulta.
@@ -139,7 +144,10 @@ export class TrilhasService {
     await this.garantirNomeDisponivel(dto.nome);
 
     const { etapas, ...dados } = dto;
-    if (etapas?.length) garantirEtapaObrigatoria(etapas);
+    if (etapas?.length) {
+      garantirEtapaObrigatoria(etapas);
+      await conferirAreas(this.prisma, areasDasEtapas(etapas));
+    }
 
     const trilha = await this.prisma.trilha.create({
       data: {
@@ -416,13 +424,13 @@ function paraEntrada(etapa: {
   descricao: string | null;
   tipo: EtapaModeloDto['tipo'];
   obrigatoria: boolean;
-  papelResponsavel: EtapaModeloDto['papelResponsavel'] | null;
+  areaId: number | null;
   fase: NonNullable<EtapaModeloDto['fase']>;
   prazoSlaHoras: number | null;
   exigeDocumento: boolean;
   microEtapas: {
     nome: string;
-    papelResponsavel: EtapaModeloDto['papelResponsavel'] | null;
+    areaId: number | null;
     prazoSlaHoras: number | null;
     exigeDocumento: boolean;
   }[];
@@ -432,13 +440,13 @@ function paraEntrada(etapa: {
     descricao: etapa.descricao ?? undefined,
     tipo: etapa.tipo,
     obrigatoria: etapa.obrigatoria,
-    papelResponsavel: etapa.papelResponsavel ?? undefined,
+    areaId: etapa.areaId ?? undefined,
     fase: etapa.fase,
     prazoSlaHoras: etapa.prazoSlaHoras ?? undefined,
     exigeDocumento: etapa.exigeDocumento,
     microEtapas: etapa.microEtapas.map((micro) => ({
       nome: micro.nome,
-      papelResponsavel: micro.papelResponsavel ?? undefined,
+      areaId: micro.areaId ?? undefined,
       prazoSlaHoras: micro.prazoSlaHoras ?? undefined,
       exigeDocumento: micro.exigeDocumento,
     })),

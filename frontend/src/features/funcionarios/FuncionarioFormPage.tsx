@@ -13,6 +13,7 @@ import { CampoSenha } from '@/components/CampoSenha';
 import { CampoArquivo } from '@/components/CampoArquivo';
 import { Icone } from '@/components/Icone';
 import { Carregando } from '@/components/Carregando';
+import { useAreas } from '@/features/areas/useAreas';
 import { estadosApi } from '@/features/clientes/api';
 import { mensagemDeErro, urlArquivo } from '@/lib/api';
 import { paraInputDate } from '@/lib/formatadores';
@@ -65,6 +66,10 @@ export function FuncionarioFormPage() {
   const navegar = useNavigate();
   const queryClient = useQueryClient();
   const [foto, setFoto] = useState<File | null>(null);
+  /* Fora do react-hook-form: grupo de caixas com um item só viraria booleano
+     no RHF, e a lista de ids é o que vai no payload. */
+  const [areaIds, setAreaIds] = useState<number[]>([]);
+  const { data: areas } = useAreas();
 
   const { data: estados } = useQuery({
     queryKey: chaves.estados,
@@ -123,6 +128,7 @@ export function FuncionarioFormPage() {
       cidade: integrante.cidade ?? '',
       estadoId: integrante.estadoId ? String(integrante.estadoId) : '',
     });
+    setAreaIds(integrante.areas.map(({ area }) => area.id));
   }, [integrante, reset]);
 
   const salvar = useMutation({
@@ -140,6 +146,7 @@ export function FuncionarioFormPage() {
         bairro: formulario.bairro || undefined,
         cidade: formulario.cidade || undefined,
         estadoId: formulario.estadoId ? Number(formulario.estadoId) : undefined,
+        areaIds,
         ...(formulario.senha ? { senha: formulario.senha } : {}),
       };
 
@@ -212,6 +219,45 @@ export function FuncionarioFormPage() {
               <CampoSenha autoComplete="new-password" {...register('senha')} />
             </Campo>
           </div>
+        </fieldset>
+
+        <fieldset className="secao-form">
+          <legend>Áreas de trabalho</legend>
+          <p className="texto-pequeno texto-fraco">
+            De quais áreas a pessoa faz parte. Define quem pode ficar responsável
+            pelos itens do checklist de cada área — não muda o que ela acessa no
+            painel.
+          </p>
+          {areas?.some((area) => !area.cliente && (area.status === 'ATIVO' || areaIds.includes(area.id))) ? (
+            <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', margin: '4px 0 8px' }}>
+              {areas
+                .filter((area) => !area.cliente && (area.status === 'ATIVO' || areaIds.includes(area.id)))
+                .map((area) => (
+                  <label key={area.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <input
+                      type="checkbox"
+                      checked={areaIds.includes(area.id)}
+                      onChange={(evento) =>
+                        setAreaIds((atual) =>
+                          evento.target.checked
+                            ? [...atual, area.id]
+                            : atual.filter((id) => id !== area.id),
+                        )
+                      }
+                    />
+                    <span className="texto-pequeno">
+                      {area.nome}
+                      {area.status === 'INATIVO' ? ' (inativa)' : ''}
+                    </span>
+                  </label>
+                ))}
+            </div>
+          ) : (
+            <p className="texto-pequeno">
+              Nenhuma área cadastrada. Cadastre em{' '}
+              <Link to="/equipe/areas">Equipe interna › Áreas</Link>.
+            </p>
+          )}
         </fieldset>
 
         <fieldset className="secao-form">

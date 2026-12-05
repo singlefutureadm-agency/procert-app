@@ -33,11 +33,8 @@ import { chaves } from '@/lib/queryClient';
 import type { EtapaModeloEntrada, ModeloEtapa, ModeloTrilha } from '@/types';
 import { modelosTrilhaApi, trilhasApi } from './api';
 import { ModalEtapaModelo } from './ModalEtapaModelo';
-import {
-  ROTULO_FASE,
-  ROTULO_PAPEL_FUNCIONAL,
-  ROTULO_TIPO_ETAPA,
-} from './rotulos';
+import { nomeDaArea, useAreas } from '@/features/areas/useAreas';
+import { ROTULO_FASE, ROTULO_TIPO_ETAPA } from './rotulos';
 
 function LinhaEtapa({
   etapa,
@@ -50,6 +47,7 @@ function LinhaEtapa({
   aoEditar: (etapa: ModeloEtapa) => void;
   aoRemover: (etapa: ModeloEtapa) => void;
 }) {
+  const { data: areas } = useAreas();
   const {
     attributes,
     listeners,
@@ -116,10 +114,8 @@ function LinhaEtapa({
       <td role="cell" data-rotulo="Fase" className="texto-suave sem-quebra">
         {ROTULO_FASE[etapa.fase] ?? etapa.fase}
       </td>
-      <td role="cell" data-rotulo="Responsável" className="texto-suave sem-quebra">
-        {etapa.papelResponsavel
-          ? ROTULO_PAPEL_FUNCIONAL[etapa.papelResponsavel]
-          : '—'}
+      <td role="cell" data-rotulo="Área" className="texto-suave sem-quebra">
+        {nomeDaArea(areas, etapa.areaId) ?? '—'}
       </td>
       <td role="cell" data-rotulo="Prazo" className="texto-suave sem-quebra">
         {formatarPrazoSla(etapa.prazoSlaHoras)}
@@ -140,14 +136,13 @@ function LinhaEtapa({
                 {/* Área e prazo só aparecem quando o item TEM os seus: em
                     branco, ele segue os da etapa, e repetir isso em cada linha
                     viraria ruído. */}
-                {(micro.papelResponsavel ||
+                {(micro.areaId ||
                   micro.prazoSlaHoras ||
                   micro.exigeDocumento) && (
                   <span className="texto-fraco">
                     {' — '}
                     {[
-                      micro.papelResponsavel &&
-                        ROTULO_PAPEL_FUNCIONAL[micro.papelResponsavel],
+                      nomeDaArea(areas, micro.areaId),
                       micro.prazoSlaHoras && formatarPrazoSla(micro.prazoSlaHoras),
                       // Em TEXTO, e não um ícone: numa versão já em uso esta
                       // lista é a única leitura possível da regra, porque a
@@ -337,13 +332,13 @@ export function TrilhaDetalhePage() {
       descricao: etapa.descricao ?? undefined,
       tipo: etapa.tipo,
       obrigatoria: etapa.obrigatoria,
-      papelResponsavel: etapa.papelResponsavel ?? undefined,
+      areaId: etapa.areaId ?? undefined,
       fase: etapa.fase,
       prazoSlaHoras: etapa.prazoSlaHoras ?? undefined,
       exigeDocumento: etapa.exigeDocumento,
       microEtapas: etapa.microEtapas.map((micro) => ({
         nome: micro.nome,
-        papelResponsavel: micro.papelResponsavel ?? undefined,
+        areaId: micro.areaId ?? undefined,
         prazoSlaHoras: micro.prazoSlaHoras ?? undefined,
         exigeDocumento: micro.exigeDocumento,
       })),
@@ -603,7 +598,7 @@ export function TrilhaDetalhePage() {
                     <th role="columnheader">Etapa</th>
                     <th role="columnheader">Tipo</th>
                     <th role="columnheader">Fase</th>
-                    <th role="columnheader">Responsável</th>
+                    <th role="columnheader">Área</th>
                     <th role="columnheader">Prazo</th>
                     <th role="columnheader">Checklist</th>
                     <th role="columnheader">Regras</th>

@@ -8,6 +8,7 @@ import { Prisma, Role, StatusRegistro } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { UploadsService } from '../uploads/uploads.service';
+import { conferirAreas } from '../areas/areas.service';
 import { paginar, RespostaPaginada } from '../../common/dto/paginacao.dto';
 import { gerarHashSenha } from '../../common/utils/senha.util';
 import {
@@ -38,6 +39,10 @@ const SELECT_FUNCIONARIO = {
   criadoEm: true,
   atualizadoEm: true,
   estado: { select: { id: true, sigla: true, nome: true } },
+  areas: {
+    select: { area: { select: { id: true, nome: true } } },
+    orderBy: { area: { nome: 'asc' } },
+  },
 } satisfies Prisma.FuncionarioSelect;
 
 export type FuncionarioResposta = Prisma.FuncionarioGetPayload<{
@@ -116,11 +121,15 @@ export class FuncionariosService {
     const email = dto.email.trim().toLowerCase();
     await this.garantirEmailDisponivel(email);
 
-    const { senha, dataNascimento, ...dados } = dto;
+    const { senha, dataNascimento, areaIds, ...dados } = dto;
+    await conferirAreas(this.prisma, areaIds ?? [], { paraPessoa: true });
 
     return this.prisma.funcionario.create({
       data: {
         ...dados,
+        ...(areaIds?.length && {
+          areas: { create: areaIds.map((areaId) => ({ areaId })) },
+        }),
         email,
         senhaHash: await gerarHashSenha(senha),
         dataNascimento: dataNascimento ? new Date(dataNascimento) : null,
@@ -135,7 +144,14 @@ export class FuncionariosService {
   ): Promise<FuncionarioResposta> {
     const atual = await this.buscarPorId(id);
 
-    const { senha, email, dataNascimento, role, ...dados } = dto;
+    const { senha, email, dataNascimento, role, areaIds, ...dados } = dto;
+    if (areaIds) {
+      // Só os vínculos NOVOS passam pela conferência: manter uma área que foi
+      // desativada depois não é escolhê-la agora, e recusar travaria a edição
+      // de qualquer outro campo do cadastro.
+      const novas = areaIds.filter((a) => !atual.areas.some((v) => v.area.id === a));
+      await conferirAreas(this.prisma, novas, { paraPessoa: true });
+    }
     const emailNormalizado = email?.trim().toLowerCase();
 
     if (emailNormalizado) {
@@ -157,6 +173,14 @@ export class FuncionariosService {
           dataNascimento: dataNascimento ? new Date(dataNascimento) : null,
         }),
         ...(senha && { senhaHash: await gerarHashSenha(senha) }),
+        // Substitui a lista inteira, no mesmo UPDATE: apagar e recriar o
+        // vínculo é o que torna "tirei a Qualidade" expressável no corpo.
+        ...(areaIds && {
+          areas: {
+            deleteMany: {},
+            create: areaIds.map((areaId) => ({ areaId })),
+          },
+        }),
       },
       select: SELECT_FUNCIONARIO,
     });

@@ -5,7 +5,6 @@ import type {
   DocumentoMicroEtapa,
   FaseProcesso,
   LinhaPainelCertificacao,
-  PapelFuncional,
   QuadroProcessos,
   RespostaPaginada,
   SemaforoAging,
@@ -41,8 +40,8 @@ export interface ResultadoMicroEtapa {
 export interface FiltrosQuadro {
   categoriaId?: number;
   clienteId?: number;
-  /** ÁREA da etapa atual (PapelFuncional) — não a pessoa. */
-  papelResponsavel?: PapelFuncional;
+  /** ÁREA da etapa atual (id de `/areas`) — não a pessoa. */
+  areaId?: number;
   /** DONO do processo. `0` traz os sem responsável. */
   responsavelId?: number;
   semaforo?: SemaforoAging;

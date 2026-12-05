@@ -21,11 +21,8 @@ import { Icone } from '@/components/Icone';
 import { Progresso } from '@/components/Progresso';
 import { RegiaoRolavel } from '@/components/RegiaoRolavel';
 import { categoriasApi } from '@/features/categorias-processo/api';
-import {
-  ROTULO_FASE,
-  ROTULO_MOTIVO_PROCESSO,
-  ROTULO_PAPEL_FUNCIONAL,
-} from '@/features/trilhas/rotulos';
+import { OpcoesArea, useAreas } from '@/features/areas/useAreas';
+import { ROTULO_FASE, ROTULO_MOTIVO_PROCESSO } from '@/features/trilhas/rotulos';
 import { mensagemDeErro } from '@/lib/api';
 import { formatarDataHora, formatarPrazoSla } from '@/lib/formatadores';
 import { chaves } from '@/lib/queryClient';
@@ -34,7 +31,6 @@ import type {
   ColunaDoQuadro,
   ColunaQuadro,
   FaseProcesso,
-  PapelFuncional,
   SemaforoAging,
 } from '@/types';
 import { funcionariosApi } from '@/features/funcionarios/api';
@@ -105,6 +101,8 @@ export function QuadroProcessosPage() {
 
   const totalGeral =
     data?.colunas.reduce((soma, coluna) => soma + coluna.total, 0) ?? 0;
+
+  const { data: areas } = useAreas();
 
   function alterar<C extends keyof FiltrosQuadro>(
     campo: C,
@@ -211,22 +209,16 @@ export function QuadroProcessosPage() {
           <label htmlFor="quadro-papel">Área da etapa</label>
           <select
             id="quadro-papel"
-            value={filtros.papelResponsavel ?? ''}
+            value={filtros.areaId ?? ''}
             onChange={(evento) =>
               alterar(
-                'papelResponsavel',
-                (evento.target.value || undefined) as PapelFuncional | undefined,
+                'areaId',
+                evento.target.value ? Number(evento.target.value) : undefined,
               )
             }
           >
-            <option value="">Todos</option>
-            {(Object.keys(ROTULO_PAPEL_FUNCIONAL) as PapelFuncional[]).map(
-              (papel) => (
-                <option key={papel} value={papel}>
-                  {ROTULO_PAPEL_FUNCIONAL[papel]}
-                </option>
-              ),
-            )}
+            <option value="">Todas</option>
+            <OpcoesArea areas={areas} valor={filtros.areaId} />
           </select>
         </div>
 
@@ -467,10 +459,8 @@ function Cartao({
       <Progresso valor={cartao.progresso} />
 
       <div className="quadro__rodape">
-        {cartao.etapaAtual?.papelResponsavel && (
-          <span className="badge badge--andamento">
-            {ROTULO_PAPEL_FUNCIONAL[cartao.etapaAtual.papelResponsavel]}
-          </span>
+        {cartao.etapaAtual?.area && (
+          <span className="badge badge--andamento">{cartao.etapaAtual.area.nome}</span>
         )}
 
         {cartao.motivoProcesso !== 'INICIAL' && (

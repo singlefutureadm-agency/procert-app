@@ -8,10 +8,7 @@ import { Carregando } from '@/components/Carregando';
 import { Icone } from '@/components/Icone';
 import { Modal } from '@/components/Modal';
 import { processosApi } from '@/features/processos/api';
-import {
-  ROTULO_FASE,
-  ROTULO_PAPEL_FUNCIONAL,
-} from '@/features/trilhas/rotulos';
+import { ROTULO_FASE } from '@/features/trilhas/rotulos';
 import { mensagemDeErro } from '@/lib/api';
 import { formatarPrazoSla } from '@/lib/formatadores';
 import { chaves } from '@/lib/queryClient';
@@ -325,8 +322,7 @@ function BlocoEtapa({
           </h3>
           <p className="texto-pequeno texto-fraco">
             {ROTULO_FASE[etapa.etapa.fase]}
-            {etapa.etapa.papelResponsavel &&
-              ` · ${ROTULO_PAPEL_FUNCIONAL[etapa.etapa.papelResponsavel]}`}
+            {etapa.etapa.area && ` · ${etapa.etapa.area.nome}`}
             {etapa.etapa.prazoSlaHoras &&
               ` · ${formatarPrazoSla(etapa.etapa.prazoSlaHoras)}`}
           </p>
@@ -416,11 +412,10 @@ export function ChecklistEtapa({
                     )}
                     {/* Área e prazo PRÓPRIOS do item. Em branco, ele segue os
                         da etapa — repetir ali seria ruído. */}
-                    {(micro.papelResponsavel || micro.prazoSlaHoras) && (
+                    {(micro.area || micro.prazoSlaHoras) && (
                       <span className="texto-pequeno texto-fraco processo__item-meta">
                         {[
-                          micro.papelResponsavel &&
-                            ROTULO_PAPEL_FUNCIONAL[micro.papelResponsavel],
+                          micro.area?.nome,
                           micro.prazoSlaHoras &&
                             formatarPrazoSla(micro.prazoSlaHoras),
                         ]

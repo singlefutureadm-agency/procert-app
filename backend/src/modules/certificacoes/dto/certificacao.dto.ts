@@ -1,7 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   FaseProcesso,
-  PapelFuncional,
   SituacaoDocumento,
   StatusCertificacao,
 } from '@prisma/client';
@@ -123,18 +122,20 @@ export class ListarQuadroDto {
   clienteId?: number;
 
   @ApiPropertyOptional({
-    enum: PapelFuncional,
+    example: 3,
     description:
-      'Filtra pelo responsável da ETAPA ATUAL — responde "o que está na mão ' +
-      'da Qualidade agora?". Papel funcional, não de acesso.',
+      'Filtra pela ÁREA da ETAPA ATUAL (id de `/areas`) — responde "o que ' +
+      'está na mão da Qualidade agora?". Eixo de trabalho, não de acesso.',
   })
   @IsOptional()
-  @IsEnum(PapelFuncional)
-  papelResponsavel?: PapelFuncional;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  areaId?: number;
 
   /**
    * Filtra pelo DONO do processo — a pessoa, não a área. É o que responde
-   * "quais processos são meus?"; `papelResponsavel`, logo acima, responde
+   * "quais processos são meus?"; `areaId`, logo acima, responde
    * "o que está na mão da Qualidade?". Os dois convivem.
    *
    * `0` traz os SEM responsável, mesma convenção de `ListarProcessosDto`.
