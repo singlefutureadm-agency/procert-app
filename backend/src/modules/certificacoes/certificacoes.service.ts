@@ -207,6 +207,11 @@ export class CertificacoesService {
         descricao: true,
         fotoUrl: true,
         clienteId: true,
+        // O dono do processo viaja no detalhe porque é ele quem recebe os avisos
+        // de documento. Sem isto a timeline não tem como dizer que um processo
+        // SEM responsável não avisa ninguém — e esse silêncio foi lido como
+        // defeito em 04/12/2026.
+        responsavel: { select: { id: true, nome: true } },
         cliente: {
           select: { id: true, nome: true, email: true, telefone: true, fotoUrl: true },
         },
@@ -302,6 +307,7 @@ export class CertificacoesService {
         nome: processo.nome,
         descricao: processo.descricao,
         fotoUrl: processo.fotoUrl,
+        responsavel: processo.responsavel,
       },
       cliente: processo.cliente,
       etapas,

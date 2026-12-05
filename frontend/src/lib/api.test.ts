@@ -1,7 +1,7 @@
 import { AxiosError, AxiosHeaders } from 'axios';
 import { describe, expect, it } from 'vitest';
 
-import { mensagemDeErro } from './api';
+import { api, CHAVE_USUARIO, mensagemDeErro } from './api';
 
 /**
  * `mensagemDeErro` é o único tradutor entre a API e o que o usuário lê num
@@ -74,5 +74,28 @@ describe('mensagemDeErro', () => {
     expect(mensagemDeErro('texto solto')).toBe(
       'Não foi possível concluir a operação.',
     );
+  });
+});
+
+describe('interceptor de 401', () => {
+  it('limpa token E usuário, senão a sessão vencida fica presa no painel', async () => {
+    /*
+     * `autenticado` deriva do usuário salvo. Apagando só o token, o login via o
+     * usuário e voltava ao painel, que pedia sem token: 401 sem token não entra
+     * neste ramo, e a tela ficava em "Não foi possível carregar" para sempre.
+     */
+    window.history.pushState({}, '', '/login');
+    localStorage.setItem('procert:token', 'vencido');
+    localStorage.setItem(CHAVE_USUARIO, '{"id":1}');
+
+    const rejeitar = (
+      api.interceptors.response as unknown as {
+        handlers: { rejected: (e: unknown) => Promise<unknown> }[];
+      }
+    ).handlers[0].rejected;
+
+    await expect(rejeitar(erroDaApi({}, 401))).rejects.toBeInstanceOf(AxiosError);
+    expect(localStorage.getItem('procert:token')).toBeNull();
+    expect(localStorage.getItem(CHAVE_USUARIO)).toBeNull();
   });
 });

@@ -275,7 +275,7 @@ procert-app/
 │   │   └── migrate-categorias.ts Catálogo global de etapas → trilhas por categoria (modelo antigo)
 │   ├── scripts/                  preparar-ambiente.js (npm run setup)
 │   ├── api/index.js              Entrada da função serverless na Vercel
-│   ├── test/                     6 suítes e2e (Supertest + PostgreSQL real)
+│   ├── test/                     7 suítes e2e (Supertest + PostgreSQL real)
 │   └── src/
 │       ├── main.ts               Fino: chama configurarApp() de bootstrap.ts (o mesmo do e2e)
 │       ├── bootstrap.ts          helmet, CORS, pipes, estáticos de /uploads, Swagger
@@ -393,12 +393,13 @@ diagrama registrado aqui ainda mostrava esse arranjo — corrigido em 05/09/2026
 | `Trilha` | `trilhas` | **Família** de processo do catálogo (nome, descrição, status); reutilizável por várias categorias |
 | `ModeloTrilha` | `modelos_trilha` | **Versão** de uma trilha do catálogo (`versao`, `ativo`, `vigenteDe/Ate`) |
 | `ModeloEtapa` | `modelos_etapa` | Etapa prevista por uma versão (`ordem`, `tipo`, `obrigatoria`, `prazoSlaHoras`, `papelResponsavel`, `fase`, `exigeDocumento`) |
-| `ModeloMicroEtapa` | `modelos_micro_etapa` | Item do checklist de uma etapa do modelo (`nome`, `ordem`, `papelResponsavel`, `prazoSlaHoras`); imutável junto com a versão |
-| `Processo` | `processos` | Item submetido; aponta para a categoria e para a **versão da trilha da submissão**; guarda `codigoProcesso`, `motivoProcesso`, `aprovacaoAutomatica` (`null` = herda da trilha) e `canceladoEm` |
+| `ModeloMicroEtapa` | `modelos_micro_etapa` | Item do checklist de uma etapa do modelo (`nome`, `ordem`, `papelResponsavel`, `prazoSlaHoras`, `exigeDocumento`); imutável junto com a versão |
+| `Processo` | `processos` | Item submetido; aponta para a categoria, para a **versão da trilha da submissão** e para o **`responsavelId`** (dono, uma pessoa); guarda `codigoProcesso`, `motivoProcesso`, `aprovacaoAutomatica` (`null` = herda da trilha) e `canceladoEm` |
 | `CertificacaoProcesso` | `certificacoes_processo` | Uma etapa aplicada a um processo — o estado corrente, com `ordem` própria e os marcos `iniciadaEm`/`concluidaEm` |
-| `MicroEtapaCertificacao` | `micro_etapas_certificacao` | Cópia do checklist no processo — é o que se marca, com `concluida`, `concluidaEm` e autoria desnormalizada |
+| `MicroEtapaCertificacao` | `micro_etapas_certificacao` | Cópia do checklist no processo — é o que se marca, com `exigeDocumento`, `concluida`, `concluidaEm` e autoria desnormalizada |
 | `CertificacaoHistorico` | `certificacoes_historico` | Trilha de auditoria imutável das transições e dos anexos |
-| `DocumentoCertificacao` | `documentos_certificacao` | Evidência anexada, presa ao registro de histórico que a trouxe |
+| `DocumentoCertificacao` | `documentos_certificacao` | Documento anexado, preso ao registro de histórico que o trouxe. Dois tipos na mesma tabela: evidência da ETAPA (`microEtapaId` nulo) e documento PEDIDO ao cliente (com `microEtapaId`, `situacao`, `parecer` e a autoria da avaliação) |
+| `Notificacao` | `notificacoes` | Aviso no painel endereçado a **um** funcionário — o responsável pelo processo. `tipo`, `titulo`/`detalhe` já compostos, `processoId` e `lidaEm` |
 | `NaoConformidade` | `nao_conformidades` | Achado de uma etapa reprovada: código, gravidade, prazo, resposta e parecer |
 | `Certificado` | `certificados` | Documento formal emitido: número, escopo, validade, status e PDF |
 | `Pagamento` | `pagamentos` | Financeiro do processo (modelado; sem módulo de escrita ainda) |
@@ -406,6 +407,118 @@ diagrama registrado aqui ainda mostrava esse arranjo — corrigido em 05/09/2026
 | `TokenRedefinicaoSenha` | `tokens_redefinicao_senha` | Reset de senha; guarda **hash** do token |
 | `MensagemContato` | `mensagens_contato` | Formulário público do site |
 | `ConfiguracaoAparencia` | `configuracao_aparencia` | Linha única (`id = 1`) com os design tokens e as logos do painel |
+
+### Documento pedido ao cliente, e o aviso ao responsável
+
+Três entregas de 17/11/2026 que só fazem sentido juntas. O que elas resolvem: a equipe
+pede um documento ao cliente dentro de uma etapa, o cliente envia pelo painel, a equipe
+aceita ou recusa, e **uma pessoa específica** é avisada em cada passo.
+
+```
+  ModeloMicroEtapa.exigeDocumento          ← a equipe marca "Pedir documento" na TRILHA
+            │  (cópia na abertura do processo)
+            ▼
+  MicroEtapaCertificacao.exigeDocumento    ← o item que aparece no checklist DO processo
+            │
+            │  cliente envia  →  DocumentoCertificacao { microEtapaId, situacao: PENDENTE }
+            │                              │
+            │                              ├─ equipe ACEITA   → libera marcar o item
+            │                              └─ equipe RECUSA   → parecer; cliente reenvia
+            │
+            └─ em cada evento: Notificacao { destinatarioId = Processo.responsavelId }
+```
+
+#### Os três eixos de "responsável" — e nenhum é o outro
+
+Confundi-los é o erro mais provável nesta área, porque os três usam a mesma palavra:
+
+| Pergunta | Campo | Tipo | Restringe acesso? |
+|---|---|---|---|
+| O que esta pessoa alcança no sistema? | `Funcionario.role` | `Role` | **sim** — é o guard |
+| De que ÁREA é esta etapa no fluxo? | `ModeloEtapa.papelResponsavel` | `PapelFuncional` | não |
+| De QUEM é este processo? | `Processo.responsavelId` | FK → `Funcionario` | não |
+| Quem responde pela EMPRESA? | `Cliente.responsavelId` | FK → `Funcionario` | não |
+
+`Processo.responsavelId` existe para **endereçar aviso**, e só. Nenhum service filtra por
+ele sem pedido explícito: o quadro e a listagem continuam mostrando tudo a todos, porque
+esconder o processo de quem saiu de férias é esconder justamente o que está parado.
+
+#### Os dois tipos de documento
+
+A tabela `documentos_certificacao` guarda os dois, e `microEtapaId` é o discriminante:
+
+| | Evidência da ETAPA | Documento PEDIDO na microetapa |
+|---|---|---|
+| Quem exige | `ModeloEtapa.exigeDocumento` | `ModeloMicroEtapa.exigeDocumento` |
+| `microEtapaId` | `null` | o item do checklist |
+| Quem envia | a equipe | o **cliente**, pelo painel dele |
+| `situacao` | `null` — não passa por aceite | `PENDENTE` → `ACEITO` \| `RECUSADO` |
+| Serve para | aprovar a etapa | concluir o item do checklist |
+
+**`situacao: null` não é `PENDENTE`.** É "não se julga este arquivo", e era o caso de toda
+linha anterior a 17/11/2026 — por isso a migration não faz backfill. Marcar as evidências
+antigas como pendentes criaria uma fila de avaliação que nunca existiu, e ela apareceria na
+tela como trabalho a fazer.
+
+A tela e a planilha separam os dois: `DocumentosEtapa` filtra `microEtapaId === null`, e a
+exportação ganhou coluna **Situação**. Sem isso o mesmo arquivo apareceria duas vezes, e um
+`RECUSADO` constaria como evidência válida numa planilha que vai para auditoria.
+
+#### Quem é avisado
+
+`avisosPara()` (em `notificacoes.service.ts`), função pura, três regras:
+
+1. o destinatário é **`Processo.responsavelId`**, e mais ninguém — **nem o ADMIN**;
+2. processo **sem responsável não avisa nada**: lista vazia, não erro. A alternativa
+   (mandar para todo mundo) é o aviso que ninguém trata porque não é de ninguém;
+3. **quem agiu não é avisado da própria ação** — senão a caixa de quem trabalha enche com
+   o eco do próprio trabalho.
+
+O aviso nasce **no mesmo commit** do evento (`gravar(tx, …)`), diferente do e-mail, que
+roda depois: e-mail é chamada externa e não pode derrubar a operação; isto é uma linha no
+mesmo banco. Fora da transação, um envio podia concluir sem avisar ninguém, em silêncio.
+
+`titulo` e `detalhe` são **compostos na gravação**, como as autorias desnormalizadas.
+Derivá-los na leitura faria renomear uma microetapa reescrever um aviso de três semanas
+atrás.
+
+#### O que trava o que
+
+| Tentativa | Resultado |
+|---|---|
+| Cliente envia sem informar o item | `400` — ele só envia contra um pedido |
+| Cliente informa item de **outro** processo | `404` — o item precisa pertencer à etapa |
+| Cliente avalia o próprio envio | `403` — é a assimetria que faz o aceite valer |
+| Recusar sem parecer | `400` no DTO; `ck_documento_avaliacao` no banco como garantia |
+| Marcar item que pede documento, sem envio `ACEITO` | `400` — `PENDENTE` não foi olhado, `RECUSADO` foi negado |
+| Recusar documento de item **já concluído** | `409` — desmarque o item primeiro |
+| Desmarcar o item | sempre permitido — é a saída que o `409` acima manda usar |
+| Ler a caixa de avisos de outra pessoa | não existe rota; o id sai do token |
+| Marcar como lido um aviso de outro | `404`, não `403` — `403` confirmaria que ele existe |
+
+#### Duas consequências assumidas
+
+- **Aceitar não conclui o item.** A conclusão segue sendo o ato de marcar, como manda a
+  regra da aprovação automática: derivada do documento, a microetapa se concluiria sozinha
+  e levaria a etapa com ela.
+- **Não há como pedir documento num processo que já existe.** O processo carrega um retrato
+  da versão da trilha, e `migrarParaVersaoVigente` só acrescenta etapas **novas** — o
+  checklist das que o processo já tem não é tocado, porque trocá-lo apagaria marcações de
+  uma avaliação em curso. Configure o item na trilha **antes** de abrir o processo.
+
+#### Nada disso pode ficar mudo (04/12/2026)
+
+Reportado como "o cliente não consegue enviar arquivo e ninguém é notificado", e não era
+defeito de código: havia **zero** microetapas com `exigeDocumento` e **zero** processos com
+responsável. As duas coisas corretas, e as duas invisíveis — a tela devolvia `null` nos
+dois casos e ficava idêntica à de antes da funcionalidade existir.
+
+Hoje os dois estados são **ditos**, pela mesma regra que já valia para "sem responsável" na
+listagem e no quadro: etapa sem nenhum pedido mostra à equipe onde se liga, e processo sem
+responsável ganha uma faixa de alerta no topo da timeline. Para isso
+`detalharPorProcesso` passou a devolver `processo.responsavel`, e o caso `null` **não pode
+ser omitido** do payload: omitido, a tela o trata como dado ausente e volta a não mostrar
+nada.
 
 ### Campos que carregam decisão
 
@@ -831,6 +944,19 @@ Dois templates: redefinição de senha e **atualização da certificação** (no
 status e link para o painel), este agrupando todas as etapas alteradas em uma mensagem só.
 Nome de processo e de etapa vêm do banco e entram no corpo HTML, então passam por escape.
 
+### `notificacoes`
+Caixa de avisos da equipe, com sino no cabeçalho do painel. Quatro rotas, todas
+`@Roles(ADMIN, FUNCIONARIO)` e **nenhuma com parâmetro de destinatário**: o id sai sempre
+do token.
+
+Exporta o service porque **quem grava o aviso é o módulo onde o evento acontece**
+(`certificacoes`), dentro da transação dele. Não há emissor de eventos nem fila — uma só
+origem não justifica a infraestrutura.
+
+`avisosPara()` é a regra inteira, numa função pura: o destinatário é o responsável pelo
+processo e mais ninguém; processo sem responsável devolve lista vazia; e quem agiu não é
+avisado da própria ação.
+
 ### `uploads`
 `@Global()`, injetado nos módulos que gravam arquivo. Três caminhos, com allowlists
 distintos:
@@ -936,8 +1062,21 @@ autoriza.
 | POST | `/processo/:processoId/cancelar` | ADMIN, FUNCIONARIO | Cancela com motivo; o cartão vai à coluna CANCELADO |
 | POST | `/processo/:processoId/reabrir` | ADMIN, FUNCIONARIO | Devolve ao fluxo um processo cancelado |
 | POST | `/processo/:processoId/reiniciar` | ADMIN | Recria a trilha do zero |
-| POST | `/processo/:processoId/etapas/:etapaId/documento` | ADMIN, FUNCIONARIO | Anexa evidência (`multipart`, campo `documento`) |
-| GET | `/certificacoes/documentos/:id/arquivo` | Autenticado (CLIENTE só os seus) | Baixa a evidência |
+| POST | `/processo/:processoId/etapas/:etapaId/documento` | ADMIN, FUNCIONARIO, **CLIENTE** | Envia documento (`multipart`, campo `documento`). Sem `microEtapaId` = evidência da etapa (só a equipe); **com** `microEtapaId` = resposta a um item do checklist, e aí nasce `PENDENTE` |
+| PATCH | `/certificacoes/documentos/:id/avaliacao` | ADMIN, FUNCIONARIO | Aceita ou recusa um documento enviado para um item. `{situacao: ACEITO\|RECUSADO, parecer?}` — `parecer` **obrigatório** na recusa |
+| GET | `/certificacoes/documentos/:id/arquivo` | Autenticado (CLIENTE só os seus) | Baixa o documento |
+
+### Notificações — `/notificacoes`
+
+Caixa de avisos da equipe. **Nenhuma rota aceita id de destinatário** — cada um alcança só
+a própria caixa, e o ADMIN não é exceção.
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| GET | `/nao-lidas` | ADMIN, FUNCIONARIO | Só o número, para o badge do sino. Declarada **antes** de `/:id` |
+| GET | `/` | ADMIN, FUNCIONARIO | Minhas notificações, não lidas primeiro; filtro `apenasNaoLidas` |
+| PATCH | `/:id/leitura` | ADMIN, FUNCIONARIO | Marca uma como lida. Idempotente; aviso de outra pessoa → `404`, não `403` |
+| POST | `/marcar-todas-lidas` | ADMIN, FUNCIONARIO | Marca todas as minhas; devolve `{marcadas}` |
 
 ### Não conformidades
 
@@ -1684,10 +1823,10 @@ código. Contagens de teste **remedidas em 12/11/2026** no log do CI verde de `m
 | **`npm run lint:ci` (ambos)** | ✅ 0 — é o que o CI roda: `--max-warnings=0` e **sem `--fix`**. O `lint` de desenvolvimento reescreve os arquivos, então usá-lo no pipeline faria o job passar justamente quando houvesse o que corrigir. |
 | `npm run lint` (frontend) | ✅ |
 | **CI (GitHub Actions)** | ✅ dois jobs obrigatórios em PR e push para `main`, `qa` e `prod` (`8fd0363`, `d9ea0aa`, #48) |
-| **`npm test` (backend)** | ✅ **439 testes, 24 suítes** |
-| **`npm run test:e2e` (backend)** | ✅ **144 testes, 6 suítes**, contra PostgreSQL de verdade |
+| **`npm test` (backend)** | ✅ **540 testes, 29 suítes** |
+| **`npm run test:e2e` (backend)** | ✅ **178 testes, 7 suítes**, contra PostgreSQL de verdade |
 | `npm run typecheck:scripts` | ❌ **falha, e é esperado** — dois erros em `migrate-legacy.ts` (§15). Fora de pipeline obrigatório de propósito. |
-| Testes no frontend | ✅ **137 testes, 14 arquivos** (ver abaixo) |
+| Testes no frontend | ✅ **165 testes, 16 arquivos** (ver abaixo) |
 | Validação funcional manual | ✅ mantida a cada incremento |
 
 ### Cobertura dos services alvo
@@ -1802,7 +1941,7 @@ pior que nenhum gate: dá confiança sem dar proteção.
 
 ### Testes do frontend
 
-**137 testes, 14 arquivos** (Vitest + Testing Library, `environment: jsdom`). O CI roda
+**165 testes, 16 arquivos** (Vitest + Testing Library, `environment: jsdom`). O CI roda
 `npm test` no job do frontend, antes do build.
 
 O critério de escolha foi **"quebra em silêncio?"**. Nada do que está coberto lança
@@ -2545,7 +2684,7 @@ depois é `certbot --nginx`), SMTP (`MAIL_USER`/`MAIL_PASS` vazios: e-mail só v
 e **backup agendado do banco** — hoje uma falha de disco perde os dados do VPS. *Gatilho:
 antes de o VPS virar o endereço que os clientes usam.* Ver `DEPLOY.md`, Parte III §4.
 
-**2. ~~Teste no frontend~~ — FEITO.** Hoje são 137 testes cobrindo o que quebra em silêncio, e
+**2. ~~Teste no frontend~~ — FEITO.** Hoje são 165 testes cobrindo o que quebra em silêncio, e
 `npm test` no job do frontend do CI. Ver §14 para o critério de escolha e a lista.
 
 O que sobrou de propósito: **teste de página inteira**. Exigiria router, provider de query,
