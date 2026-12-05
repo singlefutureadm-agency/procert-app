@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
+import { conferirAreas } from '../areas/areas.service';
 import {
   CriarVersaoTrilhaDto,
   EtapaModeloDto,
@@ -88,19 +89,19 @@ export class ModelosTrilhaService {
       : // Cópia campo a campo, e por isso frágil: campo novo em `ModeloEtapa`
         // que não seja acrescentado AQUI é silenciosamente perdido ao versionar
         // — a versão nova nasce com o default e ninguém vê erro. Foi o que quase
-        // aconteceu com `papelResponsavel` e `fase`.
+        // aconteceu com a área e a `fase`.
         (vigente?.etapas.map((etapa) => ({
           nome: etapa.nome,
           descricao: etapa.descricao ?? undefined,
           tipo: etapa.tipo,
           obrigatoria: etapa.obrigatoria,
-          papelResponsavel: etapa.papelResponsavel ?? undefined,
+          areaId: etapa.areaId ?? undefined,
           fase: etapa.fase,
           prazoSlaHoras: etapa.prazoSlaHoras ?? undefined,
           exigeDocumento: etapa.exigeDocumento,
           microEtapas: etapa.microEtapas.map((micro) => ({
             nome: micro.nome,
-            papelResponsavel: micro.papelResponsavel ?? undefined,
+            areaId: micro.areaId ?? undefined,
             prazoSlaHoras: micro.prazoSlaHoras ?? undefined,
             exigeDocumento: micro.exigeDocumento,
           })),
@@ -112,6 +113,12 @@ export class ModelosTrilhaService {
       );
     }
     garantirEtapaObrigatoria(etapas);
+    // Só o que veio no corpo: a cópia da vigente preserva o que já estava
+    // gravado, inclusive área desativada depois — barrar ali impediria
+    // versionar por um motivo que a pessoa não escolheu agora.
+    if (dto.etapas?.length) {
+      await conferirAreas(this.prisma, areasDasEtapas(dto.etapas));
+    }
 
     const agregado = await this.prisma.modeloTrilha.aggregate({
       where: { trilhaId },
@@ -152,6 +159,7 @@ export class ModelosTrilhaService {
   async substituirEtapas(modeloId: number, dto: SubstituirEtapasDto) {
     const modelo = await this.garantirEditavel(modeloId);
     garantirEtapaObrigatoria(dto.etapas);
+    await conferirAreas(this.prisma, areasDasEtapas(dto.etapas));
 
     // `create` numa transação, e não `createMany`: as microetapas são relação
     // aninhada, e `createMany` as descartaria em silêncio.
@@ -402,10 +410,18 @@ export function garantirEtapaObrigatoria(
   }
 }
 
+/** Todas as áreas citadas nas etapas e nos itens, para `conferirAreas`. */
+export function areasDasEtapas(etapas: EtapaModeloDto[]): (number | undefined)[] {
+  return etapas.flatMap((etapa) => [
+    etapa.areaId,
+    ...(etapa.microEtapas ?? []).map((micro) => micro.areaId),
+  ]);
+}
+
 export function paraCriacao(
   etapa: EtapaModeloDto,
   indice: number,
-): Prisma.ModeloEtapaCreateWithoutModeloTrilhaInput {
+): Prisma.ModeloEtapaUncheckedCreateWithoutModeloTrilhaInput {
   const { microEtapas, ...campos } = etapa;
 
   return {
@@ -414,7 +430,7 @@ export function paraCriacao(
     microEtapas: {
       create: (microEtapas ?? []).map((micro, posicao) => ({
         nome: micro.nome.trim(),
-        papelResponsavel: micro.papelResponsavel,
+        areaId: micro.areaId,
         prazoSlaHoras: micro.prazoSlaHoras,
         exigeDocumento: micro.exigeDocumento,
         ordem: posicao + 1,

@@ -15,6 +15,7 @@ import {
   StatusRegistro,
 } from '@prisma/client';
 
+import { SELECT_AREA_RESUMO } from '../areas/areas.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   NaoConformidadesService,
@@ -73,7 +74,7 @@ const INCLUDE_MICRO_ETAPAS = {
     ordem: true,
     // Área e prazo PRÓPRIOS do item — uma etapa de ensaio costuma cruzar áreas
     // (receber amostra é da Qualidade, executar é do Técnico).
-    papelResponsavel: true,
+    area: { select: SELECT_AREA_RESUMO },
     prazoSlaHoras: true,
     // O item é um documento PEDIDO ao cliente — ver `ModeloMicroEtapa`.
     exigeDocumento: true,
@@ -235,7 +236,7 @@ export class CertificacoesService {
                 tipo: true,
                 obrigatoria: true,
                 exigeDocumento: true,
-                papelResponsavel: true,
+                area: { select: SELECT_AREA_RESUMO },
                 fase: true,
                 prazoSlaHoras: true,
               },
@@ -630,7 +631,7 @@ export class CertificacoesService {
               create: etapa.microEtapas.map((micro) => ({
                 modeloMicroEtapaId: micro.id,
                 nome: micro.nome,
-                papelResponsavel: micro.papelResponsavel,
+                areaId: micro.areaId,
                 prazoSlaHoras: micro.prazoSlaHoras,
                 exigeDocumento: micro.exigeDocumento,
                 ordem: micro.ordem,
@@ -805,7 +806,7 @@ export class CertificacoesService {
               create: (microEtapasPorEtapa.get(etapa.id) ?? []).map((micro) => ({
                 modeloMicroEtapaId: micro.id,
                 nome: micro.nome,
-                papelResponsavel: micro.papelResponsavel,
+                areaId: micro.areaId,
                 prazoSlaHoras: micro.prazoSlaHoras,
                 exigeDocumento: micro.exigeDocumento,
                 ordem: micro.ordem,

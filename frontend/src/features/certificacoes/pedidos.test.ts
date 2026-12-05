@@ -51,7 +51,7 @@ const item = (
   id: 5,
   nome: 'Certificado de calibração',
   ordem: 1,
-  papelResponsavel: null,
+  area: null,
   prazoSlaHoras: null,
   exigeDocumento: true,
   concluida: false,

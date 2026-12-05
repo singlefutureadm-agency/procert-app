@@ -3,7 +3,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { FaseProcesso, PapelFuncional, TipoEtapa } from '@prisma/client';
+import { FaseProcesso, TipoEtapa } from '@prisma/client';
 
 import { ModelosTrilhaService } from './modelos-trilha.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -23,7 +23,7 @@ const etapaDoModelo = (
   descricao: null,
   tipo: TipoEtapa.DOCUMENTAL,
   obrigatoria: true,
-  papelResponsavel: null,
+  areaId: null,
   fase: FaseProcesso.ABERTURA,
   prazoSlaHoras: null,
   exigeDocumento: false,
@@ -106,20 +106,20 @@ describe('ModelosTrilhaService', () => {
       expect(criadas[0]).not.toHaveProperty('id');
     });
 
-    it('versionar preserva `papelResponsavel` e `fase` das etapas', async () => {
+    it('versionar preserva a área e a `fase` das etapas', async () => {
       // A cópia em `criarVersao` é campo a campo, e campo que ficar de fora
       // some SEM ERRO: a versão nova nasce com o default do schema
-      // (papel nulo, fase ABERTURA) e a trilha "perde" a configuração em
+      // (área nula, fase ABERTURA) e a trilha "perde" a configuração em
       // silêncio. Só se descobre olhando a tela depois de publicar.
       banco.prisma.modeloTrilha.findFirst.mockResolvedValue({
         ...vigente,
         etapas: [
           etapaDoModelo('Auditoria de fábrica', 1, {
-            papelResponsavel: PapelFuncional.AUDITOR,
+            areaId: 4,
             fase: FaseProcesso.AMOSTRAGEM_AUDITORIA,
           }),
           etapaDoModelo('Decisão de certificação', 2, {
-            papelResponsavel: PapelFuncional.DIRETORIA,
+            areaId: 5,
             fase: FaseProcesso.EMISSAO,
             prazoSlaHoras: 72,
           }),
@@ -135,12 +135,12 @@ describe('ModelosTrilhaService', () => {
       expect(criadas).toEqual([
         expect.objectContaining({
           nome: 'Auditoria de fábrica',
-          papelResponsavel: PapelFuncional.AUDITOR,
+          areaId: 4,
           fase: FaseProcesso.AMOSTRAGEM_AUDITORIA,
         }),
         expect.objectContaining({
           nome: 'Decisão de certificação',
-          papelResponsavel: PapelFuncional.DIRETORIA,
+          areaId: 5,
           fase: FaseProcesso.EMISSAO,
           prazoSlaHoras: 72,
         }),

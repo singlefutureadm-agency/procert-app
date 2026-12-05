@@ -225,7 +225,7 @@ describe('TrilhasService', () => {
               id: 1,
               nome: 'Receber amostra',
               ordem: 1,
-              papelResponsavel: 'QUALIDADE',
+              areaId: 3,
               prazoSlaHoras: 8,
             },
           ],
@@ -275,7 +275,7 @@ describe('TrilhasService', () => {
               {
                 nome: 'Receber amostra',
                 ordem: 1,
-                papelResponsavel: 'QUALIDADE',
+                areaId: 3,
                 prazoSlaHoras: 8,
               },
             ],

@@ -94,7 +94,7 @@ function etapa(
       tipo: TipoEtapa.DOCUMENTAL,
       obrigatoria: true,
       exigeDocumento: false,
-      papelResponsavel: null,
+      area: null,
       fase: FaseProcesso.ABERTURA,
       prazoSlaHoras: null,
       ...modelo,

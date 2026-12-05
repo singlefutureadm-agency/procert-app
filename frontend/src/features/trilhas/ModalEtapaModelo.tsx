@@ -6,13 +6,13 @@ import { z } from 'zod';
 import { Campo } from '@/components/Campo';
 import { formatarPrazoSla } from '@/lib/formatadores';
 import { EditorMicroEtapas } from './EditorMicroEtapas';
-import { ROTULO_FASE, ROTULO_PAPEL_FUNCIONAL } from './rotulos';
+import { OpcoesArea, useAreas } from '@/features/areas/useAreas';
+import { ROTULO_FASE } from './rotulos';
 import type {
   EtapaModeloEntrada,
   FaseProcesso,
   MicroEtapaEntrada,
   ModeloEtapa,
-  PapelFuncional,
   TipoEtapa,
 } from '@/types';
 
@@ -45,11 +45,9 @@ const esquema = z.object({
     'ANALISE_PROCESSO',
     'EMISSAO',
   ]),
-  // String vazia = "sem responsável definido". O backend aceita a ausência do
-  // campo, não uma string vazia — a conversão acontece no submit.
-  papelResponsavel: z
-    .enum(['', 'CLIENTE', 'TECNICO', 'QUALIDADE', 'AUDITOR', 'DIRETORIA'])
-    .optional(),
+  // String vazia = "sem área definida". O backend aceita a ausência do campo,
+  // não uma string vazia — a conversão para número acontece no submit.
+  areaId: z.string().optional(),
   // Espelha o DTO do backend: 1 a 8760 horas (um ano). O limite antigo, 3650,
   // era em DIAS — mantê-lo aqui aceitaria 3650h e recusaria um prazo anual.
   prazoSlaHoras: z
@@ -88,6 +86,7 @@ export function ModalEtapaModelo({
     watch,
     formState: { errors },
   } = useForm<Formulario>({ resolver: zodResolver(esquema) });
+  const { data: areas } = useAreas();
 
   /**
    * O checklist fica FORA do react-hook-form.
@@ -115,15 +114,18 @@ export function ModalEtapaModelo({
       obrigatoria: etapa?.obrigatoria ?? true,
       exigeDocumento: etapa?.exigeDocumento ?? false,
       fase: etapa?.fase ?? 'ABERTURA',
-      papelResponsavel: etapa?.papelResponsavel ?? '',
+      areaId: etapa?.areaId ? String(etapa.areaId) : '',
       prazoSlaHoras: etapa?.prazoSlaHoras ?? '',
     });
 
     setMicroEtapas(
       (etapa?.microEtapas ?? []).map((micro) => ({
         nome: micro.nome,
-        papelResponsavel: micro.papelResponsavel ?? undefined,
+        areaId: micro.areaId ?? undefined,
         prazoSlaHoras: micro.prazoSlaHoras ?? undefined,
+        // Sem isto, reabrir a etapa desmarcava o pedido de documento do item,
+        // e salvar o apagava em silêncio.
+        exigeDocumento: micro.exigeDocumento,
       })),
     );
   }, [etapa, aberto, reset]);
@@ -150,9 +152,9 @@ export function ModalEtapaModelo({
             obrigatoria: dados.obrigatoria,
             exigeDocumento: dados.exigeDocumento,
             fase: dados.fase,
-            // Vazio = sem responsável definido. Vai como ausência do campo,
-            // não como string vazia: o DTO valida contra o enum e recusaria ''.
-            papelResponsavel: dados.papelResponsavel || undefined,
+            // Vazio = sem área definida. Vai como ausência do campo, não como
+            // string vazia: o DTO valida inteiro e recusaria ''.
+            areaId: dados.areaId ? Number(dados.areaId) : undefined,
             // Item sem nome não vira microetapa: quem clica em "+ Microetapa" e
             // desiste deixa uma linha vazia, e um checklist com item sem texto
             // nunca fecha — ninguém saberia o que marcar.
@@ -198,19 +200,13 @@ export function ModalEtapaModelo({
         </Campo>
 
         <Campo
-          label="Responsável pela etapa"
-          erro={errors.papelResponsavel?.message}
-          dica="Papel funcional: diz de quem é a etapa no fluxo. Não concede nem restringe acesso ao sistema."
+          label="Área responsável pela etapa"
+          erro={errors.areaId?.message}
+          dica="Diz de quem é a etapa no fluxo. Não concede nem restringe acesso ao sistema. As áreas se cadastram em Equipe interna › Áreas."
         >
-          <select {...register('papelResponsavel')}>
-            <option value="">Sem responsável definido</option>
-            {(Object.keys(ROTULO_PAPEL_FUNCIONAL) as PapelFuncional[]).map(
-              (papel) => (
-                <option key={papel} value={papel}>
-                  {ROTULO_PAPEL_FUNCIONAL[papel]}
-                </option>
-              ),
-            )}
+          <select {...register('areaId')}>
+            <option value="">Sem área definida</option>
+            <OpcoesArea areas={areas} valor={etapa?.areaId} />
           </select>
         </Campo>
 

@@ -84,7 +84,7 @@ export class CriarProcessoDto {
     example: 3,
     description:
       'Funcionário DONO do processo. É quem recebe aviso sobre ele — e não ' +
-      'uma área: `papelResponsavel` da etapa continua sendo o PapelFuncional. ' +
+      'uma área: a área da etapa continua sendo `ModeloEtapa.areaId`. ' +
       'Não restringe acesso: a equipe inteira segue vendo e avaliando o ' +
       'processo. Envie `null` para deixar sem responsável.',
   })

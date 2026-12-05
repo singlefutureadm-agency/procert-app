@@ -527,6 +527,19 @@ ModeloEtapa ──1:N──► ModeloMicroEtapa        (definição, imutável c
 CertificacaoProcesso ──1:N──► MicroEtapaCertificacao   (é o que se marca)
 ```
 
+> **Desde 05/12/2026 a área é a tabela `Area`, não o enum `PapelFuncional`**
+> (migration `20261205120000_areas_editaveis`). O admin cadastra em
+> `/equipe/areas`; `ModeloEtapa`, `ModeloMicroEtapa` e `MicroEtapaCertificacao`
+> apontam por `areaId` (FK `Restrict` — área em uso não se exclui, desativa-se), e
+> cada `Funcionario` (ADMIN ou FUNCIONARIO) pertence a várias por
+> `FuncionarioArea`. A área com `cliente = true` nasce na migration, é fixa e não
+> recebe pessoa. As colunas `papel_responsavel` **continuam no banco** de propósito
+> (expand-contract: o rollback do CD volta código, não schema) e saem numa
+> migration própria. `conferirAreas()` (`modules/areas`) valida o que entra; na
+> edição da pessoa, só os vínculos NOVOS passam por ela. `areaId` é campo de
+> microetapa e entra nos seis pontos de cópia. Tudo abaixo sobre `PapelFuncional`
+> vale para `Area`.
+
 **`PapelFuncional` NÃO é `Role`. Nunca cruze os dois.** `Role`
 (ADMIN/FUNCIONARIO/CLIENTE) decide o que a pessoa alcança no sistema;
 `PapelFuncional` (CLIENTE/TECNICO/QUALIDADE/AUDITOR/DIRETORIA) decide de quem é

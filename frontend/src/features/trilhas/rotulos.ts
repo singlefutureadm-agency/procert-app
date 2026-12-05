@@ -1,7 +1,6 @@
 import type {
   FaseProcesso,
   MotivoProcesso,
-  PapelFuncional,
   TipoEtapa,
 } from '@/types';
 
@@ -13,21 +12,6 @@ export const ROTULO_TIPO_ETAPA: Record<TipoEtapa, string> = {
   ANALISE_CRITICA: 'Análise crítica',
   DECISAO: 'Decisão',
   OUTRO: 'Outro',
-};
-
-/**
- * Papel FUNCIONAL — quem executa a etapa no fluxo.
- *
- * Não é papel de acesso. "Cliente" aqui significa "a etapa espera uma ação do
- * cliente" (enviar documento, responder NC), não que ele tenha permissão sobre
- * a trilha. Ver `PapelFuncional` em `types/index.ts`.
- */
-export const ROTULO_PAPEL_FUNCIONAL: Record<PapelFuncional, string> = {
-  CLIENTE: 'Cliente',
-  TECNICO: 'Técnico',
-  QUALIDADE: 'Qualidade',
-  AUDITOR: 'Auditor',
-  DIRETORIA: 'Diretoria',
 };
 
 /** Fases do pipeline — os títulos das colunas do quadro. */

@@ -193,6 +193,9 @@ const FuncionarioFormPage = lazy(() =>
     import('@/features/funcionarios/FuncionarioFormPage').then((m) => ({ default: m.FuncionarioFormPage })),
   ),
 );
+const AreasPage = lazy(() =>
+  pagina(import('@/features/areas/AreasPage').then((m) => ({ default: m.AreasPage }))),
+);
 const EquipeRelatorioPage = lazy(() =>
   pagina(
     import('@/features/relatorios/EquipeRelatorioPage').then((m) => ({ default: m.EquipeRelatorioPage })),
@@ -396,6 +399,16 @@ export const router = createBrowserRouter([
         element: (
           <RotaProtegida papeis={['ADMIN']}>
             <EquipeRelatorioPage />
+          </RotaProtegida>
+        ),
+      },
+      // Áreas de trabalho: ADMIN, como a escrita no backend. Fica sob `equipe/`
+      // porque área é atributo da pessoa — e assim não pede rewrite novo.
+      {
+        path: 'equipe/areas',
+        element: (
+          <RotaProtegida papeis={['ADMIN']}>
+            <AreasPage />
           </RotaProtegida>
         ),
       },

@@ -2,7 +2,6 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import {
   FaseProcesso,
   MotivoProcesso,
-  PapelFuncional,
   Prisma,
   Role,
   StatusCertificacao,
@@ -84,7 +83,7 @@ export interface CartaoQuadro {
    * isso: processo sem dono não gera aviso para ninguém, então o estado tem de
    * aparecer na tela em vez de só faltar.
    *
-   * Diferente de `etapaAtual.papelResponsavel`, que é a ÁREA da etapa. Os dois
+   * Diferente de `etapaAtual.area`, que é a ÁREA da etapa. Os dois
    * viajam juntos de propósito: "é do Carlos, e agora está na mão da Qualidade"
    * são duas informações, não duas versões da mesma.
    */
@@ -93,7 +92,7 @@ export interface CartaoQuadro {
     id: number;
     nome: string;
     status: StatusCertificacao;
-    papelResponsavel: PapelFuncional | null;
+    area: { id: number; nome: string } | null;
   } | null;
   totalEtapas: number;
   etapasAprovadas: number;
@@ -157,7 +156,8 @@ interface LinhaQuadro {
   etapa_id: number | null;
   etapa_nome: string | null;
   etapa_status: StatusCertificacao | null;
-  papel_responsavel: PapelFuncional | null;
+  area_id: number | null;
+  area_nome: string | null;
   prazo_sla_horas: number | null;
   iniciada_em: Date | null;
   total_etapas: bigint;
@@ -261,7 +261,9 @@ export class QuadroService {
             id: linha.etapa_id,
             nome: linha.etapa_nome!,
             status: linha.etapa_status!,
-            papelResponsavel: linha.papel_responsavel,
+            area: linha.area_id
+              ? { id: linha.area_id, nome: linha.area_nome! }
+              : null,
           }
         : null,
       totalEtapas,
@@ -315,11 +317,13 @@ export class QuadroService {
              WHERE m.certificacao_id = cp.id AND m.concluida)     AS micro_concluidas,
           me.nome              AS etapa_nome,
           me.fase,
-          me.papel_responsavel,
+          me.area_id,
+          ar.nome              AS area_nome,
           me.prazo_sla_horas,
           me.obrigatoria
         FROM certificacoes_processo cp
         JOIN modelos_etapa me ON me.id = cp.etapa_id
+        LEFT JOIN areas ar    ON ar.id = me.area_id
       ),
       atual AS (
         -- Mesma regra derivada de listarPainel: 1ª EM_ANDAMENTO, senão 1ª
@@ -375,7 +379,8 @@ export class QuadroService {
           a.id                       AS etapa_id,
           a.etapa_nome,
           a.status                   AS etapa_status,
-          a.papel_responsavel,
+          a.area_id,
+          a.area_nome,
           a.prazo_sla_horas,
           a.iniciada_em,
           COALESCE(a.micro_total, 0)      AS micro_total,
@@ -444,8 +449,8 @@ export class QuadroService {
                OR p.categoria_id = ${filtros.categoriaId ?? null}::int)
           AND (${filtros.clienteId ?? null}::int IS NULL
                OR p.cliente_id = ${filtros.clienteId ?? null}::int)
-          AND (${filtros.papelResponsavel ?? null}::text IS NULL
-               OR a.papel_responsavel::text = ${filtros.papelResponsavel ?? null}::text)
+          AND (${filtros.areaId ?? null}::int IS NULL
+               OR a.area_id = ${filtros.areaId ?? null}::int)
           -- O zero precisa de ramo próprio: nenhum id é 0, então uma
           -- comparação responsavel_id = 0 não casaria nada e o filtro
           -- "sem responsável" devolveria quadro vazio em vez do recorte
