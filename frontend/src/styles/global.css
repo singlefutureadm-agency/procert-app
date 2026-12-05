@@ -1146,15 +1146,25 @@ table.tabela {
   gap: 6px;
   padding: var(--espaco-2);
   border-radius: var(--raio-sm);
-  border-left: 3px solid var(--cor-primaria);
-  background: var(--vidro-fundo);
+  background: var(--vidro-fundo-forte);
 }
 
-/* Lido perde a marca da esquerda e esmaece — a diferença não é só a cor: a
-   borda sai, que é uma pista de forma. */
+/* Lido perde o fundo e o ponto e esmaece — a diferença não é só a cor: o
+   ponto e o botão de marcar como lido somem, que são pistas de forma. */
 .sino__item--lido {
-  border-left-color: transparent;
+  background: transparent;
   opacity: 0.68;
+}
+
+.sino__item:not(.sino__item--lido) .sino__item-titulo::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  vertical-align: 0.1em;
+  border-radius: 999px;
+  background: var(--cor-primaria);
 }
 
 .sino__item-link {
