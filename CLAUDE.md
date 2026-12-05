@@ -82,7 +82,7 @@ npm run dev                   # http://localhost:5173
 | `npm run mover:uploads-processos` | Copia as fotos de `/uploads/produtos/` para `/uploads/processos/` (disco ou Supabase), complemento da migration `20260918120000_produto_vira_processo`. Idempotente; só apaga a origem com `-- --remover-antigos`, depois de conferir a cópia |
 | `npm run prisma:studio` | UI do banco |
 | `npm run lint` | ✅ ESLint 9 flat config (`eslint.config.js`), com `--fix` |
-| `npm test` | ✅ 538 unitários, 29 suítes, Prisma mockado |
+| `npm test` | ✅ 540 unitários, 29 suítes, Prisma mockado |
 | `npm run test:cov` | ✅ idem, com cobertura |
 | `npm run test:e2e` | ✅ 178 casos, 7 suítes, Supertest + PostgreSQL real. **Exige `backend/.env.test`** |
 | `npm run typecheck:scripts` | ⚠️ type-check de `prisma/`. **Falha hoje**, e é esperado — o ETL do legado está desatualizado |
@@ -98,7 +98,7 @@ npm run dev                   # http://localhost:5173
 | `npm run test:watch` | idem, em watch |
 | `npm run test:cov` | idem, com cobertura (v8) |
 
-> **Os dois pacotes têm rede de segurança.** No backend, 538 unitários + 178 e2e cobrem
+> **Os dois pacotes têm rede de segurança.** No backend, 540 unitários + 178 e2e cobrem
 > auth, certificados, certificações (incluindo a renumeração da migração de trilha),
 > catálogo e versões de trilha, NCs, relatórios, e-mail e a matriz de autorização. Ao mexer em regra
 > de negócio, **rode `npm test` e `npm run test:e2e`**.
@@ -759,6 +759,25 @@ Pontos que não devem regredir:
   carregada quando o painel abre (`enabled: aberto`).
 - **O contador tem chave de cache própria** (`notificacoesNaoLidas`), fora do prefixo da
   lista: sob o mesmo prefixo, um `invalidate` da lista refaria o contador e vice-versa.
+
+> **A funcionalidade não pode ficar MUDA quando não está configurada** (04/12/2026).
+> Reportada como "o cliente não consegue enviar arquivo e ninguém é notificado", e não era
+> defeito de código: em produção havia **0 microetapas com `exigeDocumento`** e **0
+> processos com responsável**. Sem pedido não há o que enviar; sem responsável não há a
+> quem avisar — as duas coisas corretas, e as duas invisíveis, porque a tela devolvia
+> `null` nos dois casos e ficava idêntica à de antes da funcionalidade existir.
+>
+> Agora os dois estados são **ditos**, e é a mesma regra que já valia para "sem
+> responsável" na listagem e no quadro:
+>
+> - etapa sem nenhum item que peça documento → `DocumentosSolicitados` mostra à EQUIPE
+>   onde se liga (`Pedir documento`, no checklist da etapa, em `/trilhas`). Ao cliente não
+>   mostra nada: ausência de pedido não é ação dele.
+> - processo **sem responsável** → faixa de alerta no topo da timeline, só para a equipe,
+>   dizendo que nenhum aviso sai e linkando para editar o processo. Por isso
+>   `detalharPorProcesso` passou a devolver `processo.responsavel` — travado em
+>   `certificacoes.service.spec.ts`, inclusive o caso `null`, que **não pode ser omitido**
+>   do payload: omitido, a tela trata como dado ausente e volta a não mostrar nada.
 
 ### Proteções de integridade em `funcionarios`
 

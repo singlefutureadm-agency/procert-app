@@ -624,6 +624,11 @@ export interface CertificacaoDetalhe {
     nome: string;
     descricao: string | null;
     fotoUrl: string | null;
+    /**
+     * Dono do processo. `null` = sem responsável, e nesse caso **nenhum aviso de
+     * documento é enviado a ninguém** — a tela precisa dizer isso.
+     */
+    responsavel: { id: number; nome: string } | null;
   };
   cliente: {
     id: number;

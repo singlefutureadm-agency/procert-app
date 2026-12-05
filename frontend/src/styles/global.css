@@ -1173,6 +1173,33 @@ table.tabela {
   font-weight: 600;
 }
 
+/* Processo sem responsável: nenhum aviso de documento sai. Faixa de alerta,
+   não cartão — é uma condição a corrigir, não um bloco de conteúdo. */
+.aviso-sem-responsavel {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espaco-2);
+  margin: 0;
+  padding: var(--espaco-2) var(--espaco-3);
+  color: var(--texto);
+  background: var(--vidro-fundo);
+  border: 1px solid var(--vidro-borda);
+  border-left: 3px solid var(--cor-alerta);
+  border-radius: 0 var(--raio-sm) var(--raio-sm) 0;
+}
+
+.aviso-sem-responsavel svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--cor-alerta);
+}
+
+/* Etapa sem pedido de documento: dito à equipe, não omitido. */
+.pedidos__vazio {
+  margin: 0;
+  padding-top: 4px;
+}
+
 /* Documentos PEDIDOS ao cliente — bloco separado das evidências da etapa.
    São dois tipos de arquivo com ciclos diferentes, e misturá-los faria um
    documento recusado parecer prova aceita. */
