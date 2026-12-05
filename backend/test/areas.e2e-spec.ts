@@ -185,6 +185,12 @@ describe('Áreas (e2e)', () => {
     const trocada = await db.modeloEtapa.update({ where: { id: antiga.id }, data: { papelResponsavel: null } });
     expect(trocada.areaId).toBeNull();
 
+    // Área original renomeada: uma escrita qualquer não apaga o enum certo.
+    await db.area.update({ where: { id: qual.id }, data: { nome: 'Qualidade renomeada' } });
+    const marcada = await db.modeloEtapa.update({ where: { id: etapa.id }, data: { nome: 'Etapa editada' } });
+    expect(marcada.papelResponsavel).toBe('QUALIDADE');
+    await db.area.update({ where: { id: qual.id }, data: { nome: 'Qualidade' } });
+
     // Área sem equivalente no enum grava o enum nulo.
     const nova = await db.area.create({ data: { nome: 'Metrologia legado' } });
     const comNova = await db.modeloEtapa.update({ where: { id: etapa.id }, data: { areaId: nova.id } });

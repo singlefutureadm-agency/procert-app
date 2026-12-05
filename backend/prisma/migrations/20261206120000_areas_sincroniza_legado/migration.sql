@@ -14,7 +14,11 @@
 -- (ou renomeada) não tem equivalente no enum e grava papel_responsavel nulo.
 
 CREATE OR REPLACE FUNCTION "sincroniza_area_legado"() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+  mapeado "PapelFuncional";
 BEGIN
   IF TG_OP = 'UPDATE'
      AND NEW."papel_responsavel" IS DISTINCT FROM OLD."papel_responsavel"
@@ -29,13 +33,19 @@ BEGIN
     );
   ELSIF NEW."area_id" IS NOT NULL THEN
     -- Código novo: o enum segue a área.
-    NEW."papel_responsavel" := (
+    mapeado := (
       SELECT (CASE a."nome"
         WHEN 'Cliente' THEN 'CLIENTE' WHEN 'Técnico' THEN 'TECNICO'
         WHEN 'Qualidade' THEN 'QUALIDADE' WHEN 'Auditor' THEN 'AUDITOR'
         WHEN 'Diretoria' THEN 'DIRETORIA' END)::"PapelFuncional"
       FROM "areas" a WHERE a."id" = NEW."area_id"
     );
+    -- Área original renomeada perde o nome do mapa; sem troca de área, uma
+    -- escrita qualquer (marcar o item) não apaga o enum que já estava certo.
+    IF NOT (mapeado IS NULL AND TG_OP = 'UPDATE'
+            AND NEW."area_id" IS NOT DISTINCT FROM OLD."area_id") THEN
+      NEW."papel_responsavel" := mapeado;
+    END IF;
   ELSIF TG_OP = 'INSERT' AND NEW."papel_responsavel" IS NOT NULL THEN
     -- Inserção do código antigo, só com o enum.
     NEW."area_id" := (
