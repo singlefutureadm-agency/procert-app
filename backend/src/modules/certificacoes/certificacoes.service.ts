@@ -75,6 +75,8 @@ const INCLUDE_MICRO_ETAPAS = {
     // Área e prazo PRÓPRIOS do item — uma etapa de ensaio costuma cruzar áreas
     // (receber amostra é da Qualidade, executar é do Técnico).
     area: { select: SELECT_AREA_RESUMO },
+    // De quem é o item NESTE processo — a tela mostra "Miguel — Qualidade".
+    responsavel: { select: { id: true, nome: true } },
     prazoSlaHoras: true,
     // O item é um documento PEDIDO ao cliente — ver `ModeloMicroEtapa`.
     exigeDocumento: true,
@@ -632,6 +634,7 @@ export class CertificacoesService {
                 modeloMicroEtapaId: micro.id,
                 nome: micro.nome,
                 areaId: micro.areaId,
+                responsavelId: micro.responsavelId,
                 prazoSlaHoras: micro.prazoSlaHoras,
                 exigeDocumento: micro.exigeDocumento,
                 ordem: micro.ordem,
@@ -807,6 +810,7 @@ export class CertificacoesService {
                 modeloMicroEtapaId: micro.id,
                 nome: micro.nome,
                 areaId: micro.areaId,
+                responsavelId: micro.responsavelId,
                 prazoSlaHoras: micro.prazoSlaHoras,
                 exigeDocumento: micro.exigeDocumento,
                 ordem: micro.ordem,

@@ -539,6 +539,18 @@ CertificacaoProcesso ──1:N──► MicroEtapaCertificacao   (é o que se ma
 > edição da pessoa, só os vínculos NOVOS passam por ela. `areaId` é campo de
 > microetapa e entra nos seis pontos de cópia. Tudo abaixo sobre `PapelFuncional`
 > vale para `Area`.
+>
+> **Responsável (PESSOA) por microetapa** — `ModeloMicroEtapa.responsavelId` é a
+> SUGESTÃO da trilha; `MicroEtapaCertificacao.responsavelId` é o do processo,
+> copiado na abertura (e em reiniciar/migrar) e trocado no checklist por
+> `PATCH /certificacoes/micro-etapas/:id/responsavel` (`null` desatribui). A régua
+> é a área EFETIVA do item — a dele ou, nula, a da etapa: `conferirResponsaveis()`
+> exige pessoa ATIVA e vinculada a ela; item sem área aceita qualquer pessoa ativa.
+> Vale em etapa aprovada (é endereçamento), não em processo cancelado/inativo.
+> Como `Processo.responsavelId`, **não restringe quem marca** o item. A tela
+> escreve sempre "Nome — Área" (`rotuloResponsavel`); a escolha que saiu da área
+> continua visível como "(fora da área)" em vez de sumir. `responsavelId` é campo
+> de microetapa: entra nos seis pontos de cópia, como `areaId`.
 
 **`PapelFuncional` NÃO é `Role`. Nunca cruze os dois.** `Role`
 (ADMIN/FUNCIONARIO/CLIENTE) decide o que a pessoa alcança no sistema;

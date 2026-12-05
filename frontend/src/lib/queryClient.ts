@@ -27,6 +27,8 @@ export const chaves = {
   estados: ['estados'] as const,
   /** Catálogo curto, sem paginação: as seletoras de trilha e cadastro usam a lista inteira. */
   areas: (apenasAtivas = false) => ['areas', { apenasAtivas }] as const,
+  /** Quem pode ser responsável por item da área — a seletora do checklist. */
+  funcionariosDaArea: (areaId: number) => ['areas', areaId, 'funcionarios'] as const,
   /*
    * O contador do badge tem chave PRÓPRIA, fora do prefixo da lista.
    *

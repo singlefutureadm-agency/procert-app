@@ -122,6 +122,7 @@ export function ModalEtapaModelo({
       (etapa?.microEtapas ?? []).map((micro) => ({
         nome: micro.nome,
         areaId: micro.areaId ?? undefined,
+        responsavelId: micro.responsavelId ?? undefined,
         prazoSlaHoras: micro.prazoSlaHoras ?? undefined,
         // Sem isto, reabrir a etapa desmarcava o pedido de documento do item,
         // e salvar o apagava em silêncio.
@@ -214,7 +215,11 @@ export function ModalEtapaModelo({
           <textarea rows={3} {...register('descricao')} />
         </Campo>
 
-        <EditorMicroEtapas itens={microEtapas} aoMudar={setMicroEtapas} />
+        <EditorMicroEtapas
+          itens={microEtapas}
+          areaDaEtapa={watch('areaId') ? Number(watch('areaId')) : undefined}
+          aoMudar={setMicroEtapas}
+        />
 
         <Campo
           label="Prazo alvo (horas)"

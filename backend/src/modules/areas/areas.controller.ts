@@ -40,6 +40,14 @@ export class AreasController {
     return this.areas.listar(apenasAtivas ?? false);
   }
 
+  @Get(':id/funcionarios')
+  @ApiOperation({
+    summary: 'Pessoas ATIVAS da área — quem pode ficar responsável por um item dela',
+  })
+  listarFuncionarios(@Param('id', ParseIntPipe) id: number) {
+    return this.areas.listarFuncionarios(id);
+  }
+
   @Post()
   @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'Cria uma área' })

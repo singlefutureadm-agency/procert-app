@@ -33,6 +33,7 @@ import { chaves } from '@/lib/queryClient';
 import type { EtapaModeloEntrada, ModeloEtapa, ModeloTrilha } from '@/types';
 import { modelosTrilhaApi, trilhasApi } from './api';
 import { ModalEtapaModelo } from './ModalEtapaModelo';
+import { rotuloResponsavel } from '@/features/areas/SeletorResponsavel';
 import { nomeDaArea, useAreas } from '@/features/areas/useAreas';
 import { ROTULO_FASE, ROTULO_TIPO_ETAPA } from './rotulos';
 
@@ -137,12 +138,20 @@ function LinhaEtapa({
                     branco, ele segue os da etapa, e repetir isso em cada linha
                     viraria ruído. */}
                 {(micro.areaId ||
+                  micro.responsavel ||
                   micro.prazoSlaHoras ||
                   micro.exigeDocumento) && (
                   <span className="texto-fraco">
                     {' — '}
                     {[
-                      nomeDaArea(areas, micro.areaId),
+                      // "Miguel — Qualidade": a pessoa sugerida com a área
+                      // EFETIVA do item, herdada da etapa quando ele não tem.
+                      micro.responsavel
+                        ? rotuloResponsavel(
+                            micro.responsavel.nome,
+                            nomeDaArea(areas, micro.areaId ?? etapa.areaId),
+                          )
+                        : nomeDaArea(areas, micro.areaId),
                       micro.prazoSlaHoras && formatarPrazoSla(micro.prazoSlaHoras),
                       // Em TEXTO, e não um ícone: numa versão já em uso esta
                       // lista é a única leitura possível da regra, porque a
@@ -339,6 +348,7 @@ export function TrilhaDetalhePage() {
       microEtapas: etapa.microEtapas.map((micro) => ({
         nome: micro.nome,
         areaId: micro.areaId ?? undefined,
+        responsavelId: micro.responsavelId ?? undefined,
         prazoSlaHoras: micro.prazoSlaHoras ?? undefined,
         exigeDocumento: micro.exigeDocumento,
       })),

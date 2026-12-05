@@ -8,6 +8,12 @@ export const areasApi = {
     return data;
   },
 
+  /** Pessoas ATIVAS da área: a lista de escolha do responsável por item. */
+  listarFuncionarios: async (id: number) => {
+    const { data } = await api.get<{ id: number; nome: string }[]>(`/areas/${id}/funcionarios`);
+    return data;
+  },
+
   criar: async (nome: string) => {
     const { data } = await api.post<Area>('/areas', { nome });
     return data;

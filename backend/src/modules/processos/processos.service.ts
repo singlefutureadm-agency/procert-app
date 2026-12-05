@@ -202,6 +202,7 @@ export class ProcessosService {
                   modeloMicroEtapaId: micro.id,
                   nome: micro.nome,
                   areaId: micro.areaId,
+                  responsavelId: micro.responsavelId,
                   prazoSlaHoras: micro.prazoSlaHoras,
                   exigeDocumento: micro.exigeDocumento,
                   ordem: micro.ordem,

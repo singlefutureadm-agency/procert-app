@@ -117,6 +117,17 @@ describe('ModelosTrilhaService', () => {
           etapaDoModelo('Auditoria de fábrica', 1, {
             areaId: 4,
             fase: FaseProcesso.AMOSTRAGEM_AUDITORIA,
+            // O responsável sugerido do item viaja junto: ficar de fora faria a
+            // versão nova nascer sem ninguém, em silêncio.
+            microEtapas: [
+              {
+                nome: 'Visitar fábrica',
+                areaId: null,
+                responsavelId: 7,
+                prazoSlaHoras: null,
+                exigeDocumento: false,
+              },
+            ],
           }),
           etapaDoModelo('Decisão de certificação', 2, {
             areaId: 5,
@@ -137,6 +148,9 @@ describe('ModelosTrilhaService', () => {
           nome: 'Auditoria de fábrica',
           areaId: 4,
           fase: FaseProcesso.AMOSTRAGEM_AUDITORIA,
+          microEtapas: {
+            create: [expect.objectContaining({ nome: 'Visitar fábrica', responsavelId: 7 })],
+          },
         }),
         expect.objectContaining({
           nome: 'Decisão de certificação',
