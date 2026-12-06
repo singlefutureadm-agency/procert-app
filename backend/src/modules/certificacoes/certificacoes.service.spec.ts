@@ -9,6 +9,7 @@ import { mockDeep } from 'jest-mock-extended';
 import { CertificacoesService } from './certificacoes.service';
 import { DocumentosCertificacaoService } from './documentos.service';
 import { NotificacoesService } from '../mail/notificacoes.service';
+import { NotificacoesService as AvisosPainelService } from '../notificacoes/notificacoes.service';
 import { NaoConformidadesService } from '../nao-conformidades/nao-conformidades.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { criarPrismaMock, PrismaMock } from '../../testing/prisma.mock';
@@ -48,6 +49,7 @@ describe('CertificacoesService', () => {
   let naoConformidades: jest.Mocked<NaoConformidadesService>;
   let documentos: jest.Mocked<DocumentosCertificacaoService>;
   let notificacoes: jest.Mocked<NotificacoesService>;
+  let avisos: jest.Mocked<AvisosPainelService>;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -56,6 +58,7 @@ describe('CertificacoesService', () => {
     naoConformidades = mockDeep<NaoConformidadesService>();
     documentos = mockDeep<DocumentosCertificacaoService>();
     notificacoes = mockDeep<NotificacoesService>();
+    avisos = mockDeep<AvisosPainelService>();
 
     documentos.etapasSemDocumento.mockResolvedValue([]);
     notificacoes.certificacaoAtualizada.mockResolvedValue(undefined);
@@ -68,6 +71,7 @@ describe('CertificacoesService', () => {
       naoConformidades,
       documentos,
       notificacoes,
+      avisos,
     );
   });
 
@@ -696,6 +700,59 @@ describe('CertificacoesService', () => {
       // `tx` é um cliente separado no mock: assertar aqui prova o commit.
       expect(banco.tx.certificacaoProcesso.update).toHaveBeenCalledTimes(1);
       expect(banco.prisma.certificacaoProcesso.update).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * Aprovar na linha do tempo entrega a etapa seguinte, como a aprovação pelo
+   * checklist: o dono do 1º item aberto dela recebe "sua vez".
+   */
+  describe('salvar — aviso ao dono do próximo item', () => {
+    const etapas = (status: StatusCertificacao) => [
+      { id: 10, status, observacao: null, iniciadaEm: new Date('2026-08-01'), ordem: 2,
+        etapa: { nome: 'Análise documental' } },
+    ];
+    const itemDaSeguinte = {
+      nome: 'Coleta de amostra',
+      responsavelId: 7,
+      prazoSlaHoras: 8,
+      certificacao: { etapa: { nome: 'Ensaios' }, processo: { nome: 'Disjuntor DIN 25A' } },
+    };
+
+    it('aprovar à mão avisa o dono do 1º item aberto da etapa seguinte', async () => {
+      banco.prisma.certificacaoProcesso.findMany.mockResolvedValue(
+        etapas(StatusCertificacao.EM_ANDAMENTO) as never,
+      );
+      banco.tx.certificacaoProcesso.findFirst.mockResolvedValue({ id: 11 } as never);
+      banco.tx.microEtapaCertificacao.findFirst.mockResolvedValue(itemDaSeguinte as never);
+
+      await servico.salvar(1, { etapas: [{ id: 10, status: StatusCertificacao.APROVADO }] }, admin());
+
+      expect(banco.tx.certificacaoProcesso.findFirst.mock.calls[0][0]?.where).toStrictEqual({
+        processoId: 1,
+        ordem: { gt: 2 },
+        status: { not: StatusCertificacao.APROVADO },
+      });
+      const [cliente, gravados] = avisos.gravar.mock.calls[0];
+      expect(cliente).not.toBe(banco.prisma);
+      expect(gravados[0]).toMatchObject({ destinatarioId: 7, tipo: 'MICROETAPA_LIBERADA' });
+      expect(gravados[0].detalhe).toContain('Ana Administradora aprovou a etapa Análise documental.');
+      // A busca roda depois de gravar o lote: etapa aprovada no mesmo lote não é "a seguinte".
+      const ordem = banco.chamadasNaTransacao;
+      expect(ordem.indexOf('certificacaoProcesso.findFirst')).toBeGreaterThan(
+        ordem.lastIndexOf('certificacaoHistorico.create'),
+      );
+    });
+
+    it('etapa que não está VIRANDO aprovada não avisa', async () => {
+      banco.prisma.certificacaoProcesso.findMany.mockResolvedValue(
+        etapas(StatusCertificacao.PENDENTE) as never,
+      );
+
+      await servico.salvar(1, { etapas: [{ id: 10, status: StatusCertificacao.EM_ANDAMENTO }] }, admin());
+
+      expect(banco.tx.certificacaoProcesso.findFirst).not.toHaveBeenCalled();
+      expect(avisos.gravar).not.toHaveBeenCalled();
     });
   });
 

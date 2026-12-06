@@ -26,6 +26,10 @@ import {
   NaoConformidadeAvisada,
   NotificacoesService,
 } from '../mail/notificacoes.service';
+// Dois `NotificacoesService`: o de e-mail ao cliente (acima) e a caixa de avisos
+// da equipe, aqui renomeada para os dois não se confundirem.
+import { NotificacoesService as AvisosPainelService } from '../notificacoes/notificacoes.service';
+import { avisosDaProxima } from './proxima-microetapa';
 import { DocumentosCertificacaoService } from './documentos.service';
 import { paginar } from '../../common/dto/paginacao.dto';
 import { UsuarioAutenticado } from '../../common/decorators/current-user.decorator';
@@ -116,6 +120,7 @@ export class CertificacoesService {
     private readonly naoConformidades: NaoConformidadesService,
     private readonly documentos: DocumentosCertificacaoService,
     private readonly notificacoes: NotificacoesService,
+    private readonly avisos: AvisosPainelService,
   ) {}
 
   /**
@@ -358,6 +363,7 @@ export class CertificacoesService {
         // `iniciadaEm` entra no select porque a regra dele é MONOTÔNICA: para
         // não sobrescrever é preciso saber se já tem valor.
         iniciadaEm: true,
+        ordem: true,
         etapa: { select: { nome: true } },
       },
     });
@@ -530,6 +536,35 @@ export class CertificacoesService {
             statusNovo: alteracao.status,
           });
         }
+      }
+
+      // Etapa aprovada à mão entrega a seguinte, como a aprovação pelo
+      // checklist. Depois do laço: com o lote inteiro gravado, uma etapa
+      // aprovada no mesmo lote não recebe aviso de "sua vez".
+      for (const alteracao of dto.etapas) {
+        const atual = porId.get(alteracao.id)!;
+        if (
+          alteracao.status !== StatusCertificacao.APROVADO ||
+          atual.status === StatusCertificacao.APROVADO
+        ) {
+          continue;
+        }
+        await this.avisos.gravar(
+          tx,
+          await avisosDaProxima(
+            tx,
+            {
+              itemNome: null,
+              itemOrdem: null,
+              certificacaoId: atual.id,
+              certificacaoOrdem: atual.ordem,
+              etapaNome: atual.etapa.nome,
+              processoId,
+            },
+            'seguintes',
+            usuario,
+          ),
+        );
       }
     });
 

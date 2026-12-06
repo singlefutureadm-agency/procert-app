@@ -783,15 +783,17 @@ Pontos que não devem regredir:
   são visíveis no quadro, e nenhum aponta para alguém em particular. Alargar a régua é
   acrescentar um valor no enum.
 - **`MICROETAPA_LIBERADA` vai ao responsável DO ITEM, não ao do processo** — a única
-  exceção à regra 1, porque o item já tem dono próprio. `MicroEtapasService.alternar`,
-  ao CONCLUIR (não ao remarcar nem desmarcar), avisa o dono do próximo item aberto do
-  mesmo checklist, pela `ordem`; se a marcação APROVOU a etapa, avisa o do 1º item
-  aberto da próxima etapa não aprovada (`avisarProxima`, escopo `seguintes`). Checklist
-  fechado sem aprovação não entrega a etapa seguinte, que ainda não começou. Item sem
-  responsável e quem é dono do próximo não recebem nada (`avisosPara`, regras 2 e 3). O
-  texto leva o prazo do item como data absoluta (`prazoSlaHoras` a partir da
-  conclusão). **Aprovação MANUAL na linha do tempo não avisa a etapa seguinte** — lacuna
-  conhecida, o caminho seria o mesmo `avisarProxima` dentro de `salvar`.
+  exceção à regra 1, porque o item já tem dono próprio. A regra mora em
+  `certificacoes/proxima-microetapa.ts` (`avisosDaProxima`), chamada de dois lugares, no
+  mesmo `tx` do evento: `MicroEtapasService.alternar`, ao CONCLUIR um item (não ao
+  remarcar nem desmarcar), avisa o dono do próximo item aberto do mesmo checklist, pela
+  `ordem`; e toda APROVAÇÃO de etapa — pelo checklist ou à mão em `salvar` — avisa o do
+  1º item aberto da próxima etapa não aprovada (escopo `seguintes`; em `salvar`, depois
+  de gravar o lote inteiro). Checklist fechado sem aprovação não entrega a etapa
+  seguinte, que ainda não começou. Item sem responsável e quem é dono do próximo não
+  recebem nada (`avisosPara`, regras 2 e 3), e aviso idêntico ainda não lido não se
+  repete. O texto leva o prazo do item como data absoluta (`prazoSlaHoras` a partir do
+  evento). Sondagem ao vivo: `procert-auditoria/scripts/avisos.mjs`.
 - **`lidaEm` é data, não booleano**; marcar lida é idempotente (`lidaEm: null` no `where`),
   senão reabrir a central moveria o "lida em" de tudo para agora.
 - **Aviso de outra pessoa devolve 404, não 403** — 403 confirmaria que ele existe. O

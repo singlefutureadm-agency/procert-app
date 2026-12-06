@@ -9,8 +9,8 @@ import { mockDeep } from 'jest-mock-extended';
 import {
   aprovacaoAutomaticaDoProcesso,
   MicroEtapasService,
-  textoMicroEtapaLiberada,
 } from './micro-etapas.service';
+import { textoMicroEtapaLiberada } from './proxima-microetapa';
 import { DocumentosCertificacaoService } from './documentos.service';
 import { NotificacoesService } from '../notificacoes/notificacoes.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -61,7 +61,6 @@ describe('MicroEtapasService', () => {
       },
       processo: {
         id: 1,
-        nome: 'Tomada industrial',
         canceladoEm: null,
         status: extra.statusProcesso ?? 'ATIVO',
         aprovacaoAutomatica: extra.aprovacaoProcesso ?? null,
@@ -238,7 +237,7 @@ describe('MicroEtapasService', () => {
       nome: 'Relatório de ensaio',
       responsavelId,
       prazoSlaHoras: 24,
-      certificacao: { etapa: { nome: etapa } },
+      certificacao: { etapa: { nome: etapa }, processo: { nome: 'Tomada industrial' } },
     });
 
     /** Avisos que chegaram a `gravar`, e se foi com o cliente de transação. */
@@ -338,11 +337,29 @@ describe('MicroEtapasService', () => {
         ordem: { gt: 3 },
         status: { not: StatusCertificacao.APROVADO },
       });
-      const gravados = avisosGravados();
+      // `gravar` ignora lista vazia; a da marcação (nada no mesmo checklist) fica de fora.
+      const gravados = avisosGravados().filter((g) => g.avisos.length);
       expect(gravados).toHaveLength(1);
       expect(gravados[0].naTransacao).toBe(true);
       expect(gravados[0].avisos[0]).toMatchObject({ destinatarioId: 8 });
       expect(gravados[0].avisos[0].detalhe).toContain('na etapa Auditoria de fábrica');
+    });
+
+    it('aviso igual ainda não lido não se repete (desmarcar e marcar de novo)', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco() as never,
+      );
+      banco.tx.microEtapaCertificacao.findFirst.mockResolvedValue(
+        proximoItem(7) as never,
+      );
+      banco.tx.notificacao.findFirst.mockResolvedValue({ id: 99 } as never);
+      checklist(1, 1);
+
+      await servico.alternar(5, true, admin());
+
+      const filtro = banco.tx.notificacao.findFirst.mock.calls[0][0]?.where;
+      expect(filtro).toMatchObject({ destinatarioId: 7, lidaEm: null, processoId: 1 });
+      expect(avisosGravados()[0].avisos).toStrictEqual([]);
     });
 
     it('checklist fechado SEM aprovação não entrega a etapa seguinte', async () => {
@@ -359,16 +376,12 @@ describe('MicroEtapasService', () => {
   });
 
   describe('textoMicroEtapaLiberada', () => {
-    const origem = {
-      itemNome: 'Coleta de amostra',
-      etapaNome: 'Ensaios',
-      processoNome: 'Tomada',
-    };
+    const origem = { itemNome: 'Coleta de amostra', etapaNome: 'Ensaios' };
 
     it('traz o prazo como data absoluta no fuso de Brasília', () => {
       const { detalhe } = textoMicroEtapaLiberada(
         origem,
-        { nome: 'Laudo', etapaNome: 'Ensaios', prazoSlaHoras: 48 },
+        { nome: 'Laudo', etapaNome: 'Ensaios', processoNome: 'Tomada', prazoSlaHoras: 48 },
         'Ana',
         new Date('2026-12-07T12:00:00Z'),
       );
@@ -378,10 +391,19 @@ describe('MicroEtapasService', () => {
       );
     });
 
+    it('aprovação na linha do tempo (sem item) diz que a etapa foi aprovada', () => {
+      const { detalhe } = textoMicroEtapaLiberada(
+        { itemNome: null, etapaNome: 'Ensaios' },
+        { nome: 'Laudo', etapaNome: 'Auditoria', processoNome: 'Tomada', prazoSlaHoras: null },
+        'Ana',
+      );
+      expect(detalhe).toMatch(/^Ana aprovou a etapa Ensaios\. O próximo item, na etapa Auditoria,/);
+    });
+
     it('diz quando não há prazo, em vez de omitir', () => {
       const { detalhe } = textoMicroEtapaLiberada(
         origem,
-        { nome: 'Laudo', etapaNome: 'Auditoria', prazoSlaHoras: null },
+        { nome: 'Laudo', etapaNome: 'Auditoria', processoNome: 'Tomada', prazoSlaHoras: null },
         'Ana',
       );
       expect(detalhe).toContain('na etapa Auditoria,');

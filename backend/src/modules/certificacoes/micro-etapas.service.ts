@@ -4,60 +4,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, Role, StatusCertificacao, TipoNotificacao } from '@prisma/client';
+import { Prisma, Role, StatusCertificacao } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { UsuarioAutenticado } from '../../common/decorators/current-user.decorator';
 import { DocumentosCertificacaoService } from './documentos.service';
 import { garantirProcessoAberto, marcosDaTransicao } from './certificacoes.service';
 import { conferirResponsaveis } from '../areas/areas.service';
-import {
-  avisosPara,
-  NotificacoesService,
-} from '../notificacoes/notificacoes.service';
-
-/** O item recém-concluído, de onde parte a busca do próximo. */
-interface OrigemDoAviso {
-  itemNome: string;
-  itemOrdem: number;
-  certificacaoId: number;
-  certificacaoOrdem: number;
-  etapaNome: string;
-  processoId: number;
-  processoNome: string;
-}
-
-/**
- * Texto do aviso "sua vez". Composto na gravação, como todo aviso: renomear o
- * item depois não reescreve o que a pessoa já recebeu. O prazo vira data
- * absoluta a partir de agora — é o momento em que o item passou a ser dela.
- */
-export function textoMicroEtapaLiberada(
-  origem: Pick<OrigemDoAviso, 'itemNome' | 'etapaNome' | 'processoNome'>,
-  proxima: { nome: string; etapaNome: string; prazoSlaHoras: number | null },
-  autorNome: string,
-  agora: Date = new Date(),
-): { titulo: string; detalhe: string } {
-  const outraEtapa = proxima.etapaNome !== origem.etapaNome;
-  const prazo =
-    proxima.prazoSlaHoras === null
-      ? 'Sem prazo definido para este item.'
-      : `Prazo: ${proxima.prazoSlaHoras} h, até ${new Date(
-          agora.getTime() + proxima.prazoSlaHoras * 3_600_000,
-        ).toLocaleString('pt-BR', {
-          timeZone: 'America/Sao_Paulo',
-          dateStyle: 'short',
-          timeStyle: 'short',
-        })}.`;
-
-  return {
-    titulo: `Sua vez: "${proxima.nome}" em "${origem.processoNome}"`,
-    detalhe:
-      `${autorNome} concluiu "${origem.itemNome}" (${origem.etapaNome}). ` +
-      `O próximo item${outraEtapa ? `, na etapa ${proxima.etapaNome},` : ''} ` +
-      `é seu. ${prazo}`,
-  };
-}
+import { NotificacoesService } from '../notificacoes/notificacoes.service';
+import { avisosDaProxima, OrigemDoAviso } from './proxima-microetapa';
 
 /**
  * Resolve a política de aprovação automática de um processo.
@@ -218,7 +173,6 @@ export class MicroEtapasService {
             processo: {
               select: {
                 id: true,
-                nome: true,
                 canceladoEm: true,
                 status: true,
                 aprovacaoAutomatica: true,
@@ -269,7 +223,6 @@ export class MicroEtapasService {
       certificacaoOrdem: certificacao.ordem,
       etapaNome: certificacao.etapa.nome,
       processoId: certificacao.processo.id,
-      processoNome: certificacao.processo.nome,
     };
 
     await this.prisma.$transaction(async (tx) => {
@@ -369,82 +322,16 @@ export class MicroEtapasService {
 
   // ------------------------------------------------------------- internos
 
-  /**
-   * Avisa o responsável pelo próximo item em aberto que agora é a vez dele.
-   *
-   * - `etapa`: o próximo item ainda não concluído do MESMO checklist, pela
-   *   ordem. Itens anteriores em aberto não contam: o checklist não é
-   *   sequencial, e o que a pessoa acabou de fazer libera o que vem depois.
-   * - `seguintes`: chamado só quando a etapa foi APROVADA — é aí que o trabalho
-   *   muda de etapa. Checklist fechado sem aprovação (política manual, falta de
-   *   evidência) não entrega a etapa seguinte a ninguém, porque ela ainda não
-   *   começou. Pega a próxima etapa não aprovada e o primeiro item aberto dela;
-   *   etapa seguinte sem checklist não avisa ninguém, e não se pula para a
-   *   outra: o próximo passo real é ela.
-   *
-   * O destinatário é o responsável DO ITEM. Item sem responsável não avisa — o
-   * aviso de ninguém é o que ninguém trata (mesma regra de `avisosPara`), e
-   * quem conclui um item e é dono do próximo não recebe o eco.
-   */
+  /** Grava, no `tx` do evento, o aviso ao dono do próximo item. */
   private async avisarProxima(
     tx: Prisma.TransactionClient,
     origem: OrigemDoAviso,
     escopo: 'etapa' | 'seguintes',
     usuario: UsuarioAutenticado,
   ): Promise<void> {
-    const selectItem = {
-      nome: true,
-      responsavelId: true,
-      prazoSlaHoras: true,
-      certificacao: { select: { etapa: { select: { nome: true } } } },
-    } satisfies Prisma.MicroEtapaCertificacaoSelect;
-
-    let proxima;
-    if (escopo === 'etapa') {
-      proxima = await tx.microEtapaCertificacao.findFirst({
-        where: {
-          certificacaoId: origem.certificacaoId,
-          ordem: { gt: origem.itemOrdem },
-          concluida: false,
-        },
-        orderBy: { ordem: 'asc' },
-        select: selectItem,
-      });
-    } else {
-      const etapa = await tx.certificacaoProcesso.findFirst({
-        where: {
-          processoId: origem.processoId,
-          ordem: { gt: origem.certificacaoOrdem },
-          status: { not: StatusCertificacao.APROVADO },
-        },
-        orderBy: { ordem: 'asc' },
-        select: { id: true },
-      });
-      proxima =
-        etapa &&
-        (await tx.microEtapaCertificacao.findFirst({
-          where: { certificacaoId: etapa.id, concluida: false },
-          orderBy: { ordem: 'asc' },
-          select: selectItem,
-        }));
-    }
-    if (!proxima) return;
-
     await this.notificacoes.gravar(
       tx,
-      avisosPara(proxima.responsavelId, usuario.id, {
-        tipo: TipoNotificacao.MICROETAPA_LIBERADA,
-        processoId: origem.processoId,
-        ...textoMicroEtapaLiberada(
-          origem,
-          {
-            nome: proxima.nome,
-            etapaNome: proxima.certificacao.etapa.nome,
-            prazoSlaHoras: proxima.prazoSlaHoras,
-          },
-          usuario.nome,
-        ),
-      }),
+      await avisosDaProxima(tx, origem, escopo, usuario),
     );
   }
 
