@@ -1,6 +1,18 @@
 import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { Role, StatusRegistro } from '@prisma/client';
-import { IsEnum, IsIn, IsOptional, IsString, Matches } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Min,
+} from 'class-validator';
 
 import { PaginacaoDto } from '../../../common/dto/paginacao.dto';
 import { PessoaBaseDto } from '../../../common/dto/pessoa-base.dto';
@@ -21,6 +33,22 @@ export class CriarFuncionarioDto extends PessoaBaseDto {
     message: 'O papel deve ser ADMIN ou FUNCIONARIO.',
   })
   role!: RoleEquipe;
+
+  /**
+   * Áreas em que a pessoa trabalha (ids de `/areas`). Vale para ADMIN e
+   * FUNCIONARIO. Na edição, a lista enviada SUBSTITUI a atual; omitida, não
+   * mexe. Área é eixo de trabalho, não de acesso — não muda o que a pessoa
+   * alcança no sistema.
+   */
+  @ApiPropertyOptional({ type: [Number], example: [2, 3] })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique({ message: 'A mesma área apareceu duas vezes.' })
+  @ArrayMaxSize(50)
+  @Type(() => Number)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  areaIds?: number[];
 }
 
 export class AtualizarFuncionarioDto extends PartialType(

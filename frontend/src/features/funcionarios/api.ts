@@ -31,6 +31,8 @@ export interface DadosFuncionario {
   bairro?: string;
   cidade?: string;
   estadoId?: number;
+  /** Na edição, SUBSTITUI a lista inteira. Omitido, não mexe. */
+  areaIds?: number[];
 }
 
 export const funcionariosApi = {

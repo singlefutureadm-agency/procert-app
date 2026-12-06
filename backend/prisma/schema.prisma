@@ -134,6 +134,14 @@ enum TipoEtapa {
 ///
 /// Veio do quadro Trello da operação, onde o responsável era texto livre dentro
 /// do item de checklist ("<etapa> <responsável> <SLA>").
+///
+/// **LEGADO desde 05/12/2026** — substituído pela tabela `Area`, editável pelo
+/// admin. As colunas `papel_responsavel` continuam no banco só para que o
+/// rollback automático do deploy (que volta o código, não o schema) encontre o
+/// que o código anterior lê. Nenhum código novo deve ler nem escrever nelas:
+/// quem as mantém iguais a `area_id` é o trigger `sincroniza_area_legado`
+/// (migration `20261206120000_areas_sincroniza_legado`). Saem numa migration
+/// própria, com janela combinada, que derruba o trigger junto.
 enum PapelFuncional {
   CLIENTE
   TECNICO
@@ -234,7 +242,7 @@ model Cliente {
 
   estado      Estado?      @relation(fields: [estadoId], references: [id], onDelete: SetNull)
   responsavel Funcionario? @relation("CarteiraCliente", fields: [responsavelId], references: [id], onDelete: SetNull)
-  processos    Processo[]
+  processos   Processo[]
 
   @@index([status])
   @@index([nome])
@@ -267,26 +275,73 @@ model Funcionario {
   criadoEm       DateTime       @default(now()) @map("criado_em")
   atualizadoEm   DateTime       @updatedAt @map("atualizado_em")
 
-  estado                Estado?                  @relation(fields: [estadoId], references: [id], onDelete: SetNull)
+  estado                 Estado?                  @relation(fields: [estadoId], references: [id], onDelete: SetNull)
   /// Clientes sob responsabilidade deste funcionário. Ver `Cliente.responsavelId`.
-  carteira              Cliente[]                @relation("CarteiraCliente")
-  historicoAlteracao    CertificacaoHistorico[]
-  naoConformidades      NaoConformidade[]
-  certificadosEmitidos  Certificado[]
-  historicoCertificados CertificadoHistorico[]
-  documentosEnviados    DocumentoCertificacao[]
+  carteira               Cliente[]                @relation("CarteiraCliente")
+  historicoAlteracao     CertificacaoHistorico[]
+  naoConformidades       NaoConformidade[]
+  certificadosEmitidos   Certificado[]
+  historicoCertificados  CertificadoHistorico[]
+  documentosEnviados     DocumentoCertificacao[]
   /// Documentos do cliente que este funcionário aceitou ou recusou.
-  documentosAvaliados   DocumentoCertificacao[]  @relation("DocumentoAvaliado")
-  aparenciaAtualizada   ConfiguracaoAparencia[]
-  microEtapasConcluidas MicroEtapaCertificacao[] @relation("MicroEtapaConcluida")
-  processosCancelados   Processo[]                @relation("ProcessoCancelado")
+  documentosAvaliados    DocumentoCertificacao[]  @relation("DocumentoAvaliado")
+  aparenciaAtualizada    ConfiguracaoAparencia[]
+  microEtapasConcluidas  MicroEtapaCertificacao[] @relation("MicroEtapaConcluida")
+  microEtapasPadrao      ModeloMicroEtapa[]       @relation("MicroEtapaModeloResponsavel")
+  microEtapasResponsavel MicroEtapaCertificacao[] @relation("MicroEtapaResponsavel")
+  processosCancelados    Processo[]               @relation("ProcessoCancelado")
   /// Processos de que este funcionário é o dono. Ver `Processo.responsavelId`.
-  processosResponsavel  Processo[]                @relation("ResponsavelProcesso")
+  processosResponsavel   Processo[]               @relation("ResponsavelProcesso")
   /// Avisos no painel endereçados a ele. Ver `Notificacao`.
-  notificacoes          Notificacao[]            @relation("NotificacaoDestinatario")
+  notificacoes           Notificacao[]            @relation("NotificacaoDestinatario")
+  /// Áreas em que trabalha. Ver `Area`.
+  areas                  FuncionarioArea[]
 
   @@index([role, status])
   @@map("funcionarios")
+}
+
+/// Área de trabalho da equipe — Qualidade, Técnico, Auditor… Editável pelo admin.
+///
+/// Substitui o enum `PapelFuncional` (05/12/2026). Continua sendo eixo de
+/// TRABALHO, não de acesso: **nenhum guard lê área**, pelo mesmo motivo que
+/// valia para o enum — ligar área a autorização transformaria escala de
+/// trabalho em concessão de acesso.
+///
+/// `cliente = true` marca a área do próprio cliente (etapa que depende dele).
+/// Ela não recebe funcionário, não pode ser excluída nem desativada: as cinco
+/// áreas do enum nasceram como linhas desta tabela, e a do cliente é a única
+/// com significado fixo.
+model Area {
+  id           Int            @id @default(autoincrement())
+  nome         String         @unique @db.VarChar(80)
+  cliente      Boolean        @default(false)
+  status       StatusRegistro @default(ATIVO)
+  criadoEm     DateTime       @default(now()) @map("criado_em")
+  atualizadoEm DateTime       @updatedAt @map("atualizado_em")
+
+  funcionarios     FuncionarioArea[]
+  etapasModelo     ModeloEtapa[]
+  microEtapaModelo ModeloMicroEtapa[]
+  microEtapas      MicroEtapaCertificacao[]
+
+  @@map("areas")
+}
+
+/// Em quais áreas cada pessoa da equipe trabalha. N:N — o mesmo funcionário
+/// pode ser Técnico e Qualidade. Vale para FUNCIONARIO e ADMIN, que moram na
+/// mesma tabela.
+model FuncionarioArea {
+  funcionarioId Int      @map("funcionario_id")
+  areaId        Int      @map("area_id")
+  criadoEm      DateTime @default(now()) @map("criado_em")
+
+  funcionario Funcionario @relation(fields: [funcionarioId], references: [id], onDelete: Cascade)
+  area        Area        @relation(fields: [areaId], references: [id], onDelete: Cascade)
+
+  @@id([funcionarioId, areaId])
+  @@index([areaId])
+  @@map("funcionarios_areas")
 }
 
 /// Processo submetido à certificação (legado: tbl_processo).
@@ -374,11 +429,11 @@ model Processo {
   criadoEm            DateTime       @default(now()) @map("criado_em")
   atualizadoEm        DateTime       @updatedAt @map("atualizado_em")
 
-  cliente      Cliente               @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  cliente      Cliente                @relation(fields: [clienteId], references: [id], onDelete: Restrict)
   categoria    CategoriaProcesso      @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
-  modeloTrilha ModeloTrilha          @relation(fields: [modeloTrilhaId], references: [id], onDelete: Restrict)
-  canceladoPor Funcionario?          @relation("ProcessoCancelado", fields: [canceladoPorId], references: [id], onDelete: SetNull)
-  responsavel  Funcionario?          @relation("ResponsavelProcesso", fields: [responsavelId], references: [id], onDelete: SetNull)
+  modeloTrilha ModeloTrilha           @relation(fields: [modeloTrilhaId], references: [id], onDelete: Restrict)
+  canceladoPor Funcionario?           @relation("ProcessoCancelado", fields: [canceladoPorId], references: [id], onDelete: SetNull)
+  responsavel  Funcionario?           @relation("ResponsavelProcesso", fields: [responsavelId], references: [id], onDelete: SetNull)
   certificacao CertificacaoProcesso[]
   certificados Certificado[]
   pagamentos   Pagamento[]
@@ -441,7 +496,7 @@ model CategoriaProcesso {
   criadoEm        DateTime       @default(now()) @map("criado_em")
   atualizadoEm    DateTime       @updatedAt @map("atualizado_em")
 
-  trilha   Trilha?   @relation(fields: [trilhaId], references: [id], onDelete: Restrict)
+  trilha    Trilha?    @relation(fields: [trilhaId], references: [id], onDelete: Restrict)
   processos Processo[]
 
   @@index([status])
@@ -506,8 +561,8 @@ model ModeloTrilha {
   vigenteAte          DateTime? @map("vigente_ate")
   criadoEm            DateTime  @default(now()) @map("criado_em")
 
-  trilha   Trilha        @relation(fields: [trilhaId], references: [id], onDelete: Cascade)
-  etapas   ModeloEtapa[]
+  trilha    Trilha        @relation(fields: [trilhaId], references: [id], onDelete: Cascade)
+  etapas    ModeloEtapa[]
   processos Processo[]
 
   @@unique([trilhaId, versao])
@@ -540,6 +595,10 @@ model ModeloEtapa {
   /// Nulável porque as etapas já cadastradas não têm responsável definido e
   /// ninguém pode adivinhar qual seria. Um default aqui inventaria dado.
   papelResponsavel PapelFuncional? @map("papel_responsavel")
+  /// De quem é esta etapa no fluxo — a ÁREA, não a pessoa. Substitui
+  /// `papelResponsavel` (legado). Nulável pelo mesmo motivo dele.
+  /// `Restrict`: área em uso não se exclui; desativa-se.
+  areaId           Int?            @map("area_id")
   /// Bloco do pipeline em que esta etapa aparece no quadro.
   ///
   /// Tem default (e não é nulável) para que a migration não trave numa base com
@@ -549,7 +608,8 @@ model ModeloEtapa {
   fase             FaseProcesso    @default(ABERTURA)
   exigeDocumento   Boolean         @default(false) @map("exige_documento")
 
-  modeloTrilha  ModeloTrilha          @relation(fields: [modeloTrilhaId], references: [id], onDelete: Cascade)
+  modeloTrilha  ModeloTrilha           @relation(fields: [modeloTrilhaId], references: [id], onDelete: Cascade)
+  area          Area?                  @relation(fields: [areaId], references: [id], onDelete: Restrict)
   certificacoes CertificacaoProcesso[]
   microEtapas   ModeloMicroEtapa[]
 
@@ -578,6 +638,14 @@ model ModeloMicroEtapa {
   /// execução com o Técnico; quando não há essa divisão, repetir o papel da
   /// etapa em todos os itens seria ruído.
   papelResponsavel PapelFuncional? @map("papel_responsavel")
+  /// Área deste item. Substitui `papelResponsavel` (legado), com a mesma
+  /// semântica: `null` = "a mesma da etapa".
+  areaId           Int?            @map("area_id")
+  /// Pessoa SUGERIDA para o item: cada processo copia na abertura e pode trocar
+  /// no próprio checklist. Precisa pertencer à área efetiva do item (a dele, ou
+  /// a da etapa quando nula) — conferido no service, não na FK. `SetNull`:
+  /// excluir a pessoa deixa o item sem sugestão, não apaga a trilha.
+  responsavelId    Int?            @map("responsavel_id")
   /// Prazo alvo DESTE item, em horas. Nulável: item sem prazo próprio.
   ///
   /// É independente do prazo da etapa e não o substitui: a etapa continua com
@@ -598,6 +666,8 @@ model ModeloMicroEtapa {
   exigeDocumento   Boolean         @default(false) @map("exige_documento")
 
   modeloEtapa ModeloEtapa              @relation(fields: [modeloEtapaId], references: [id], onDelete: Cascade)
+  area        Area?                    @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  responsavel Funcionario?             @relation("MicroEtapaModeloResponsavel", fields: [responsavelId], references: [id], onDelete: SetNull)
   copias      MicroEtapaCertificacao[]
 
   @@index([modeloEtapaId, ordem])
@@ -609,7 +679,7 @@ model ModeloMicroEtapa {
 /// processo carrega —, não mais para o catálogo global.
 model CertificacaoProcesso {
   id           Int                @id @default(autoincrement())
-  processoId    Int                @map("processo_id")
+  processoId   Int                @map("processo_id")
   etapaId      Int                @map("etapa_id")
   /// Posição desta etapa na trilha DO PROCESSO.
   ///
@@ -676,7 +746,7 @@ model CertificacaoProcesso {
   criadoEm     DateTime           @default(now()) @map("criado_em")
   atualizadoEm DateTime           @updatedAt @map("atualizado_em")
 
-  processo          Processo                  @relation(fields: [processoId], references: [id], onDelete: Cascade)
+  processo         Processo                 @relation(fields: [processoId], references: [id], onDelete: Cascade)
   etapa            ModeloEtapa              @relation(fields: [etapaId], references: [id], onDelete: Restrict)
   historico        CertificacaoHistorico[]
   naoConformidades NaoConformidade[]
@@ -713,6 +783,12 @@ model MicroEtapaCertificacao {
   /// a pessoa marcou precisa preservar sob qual responsável e qual prazo foi
   /// executado, mesmo que o catálogo mude depois.
   papelResponsavel   PapelFuncional? @map("papel_responsavel")
+  /// Cópia de `ModeloMicroEtapa.areaId`. Substitui `papelResponsavel` (legado).
+  areaId             Int?            @map("area_id")
+  /// De QUEM é este item neste processo. Copiado de `ModeloMicroEtapa` na
+  /// abertura e editável no checklist. Não restringe quem marca o item — é
+  /// endereçamento, como `Processo.responsavelId`.
+  responsavelId      Int?            @map("responsavel_id")
   prazoSlaHoras      Int?            @map("prazo_sla_horas")
   /// Cópia de `ModeloMicroEtapa.exigeDocumento`: este item é um documento
   /// pedido ao cliente, e só se conclui com um envio ACEITO.
@@ -725,9 +801,11 @@ model MicroEtapaCertificacao {
   concluidaPorNome   String?         @map("concluida_por_nome") @db.VarChar(150)
   criadoEm           DateTime        @default(now()) @map("criado_em")
 
-  certificacao     CertificacaoProcesso @relation(fields: [certificacaoId], references: [id], onDelete: Cascade)
-  modeloMicroEtapa ModeloMicroEtapa?   @relation(fields: [modeloMicroEtapaId], references: [id], onDelete: SetNull)
-  concluidaPor     Funcionario?        @relation("MicroEtapaConcluida", fields: [concluidaPorId], references: [id], onDelete: SetNull)
+  certificacao     CertificacaoProcesso    @relation(fields: [certificacaoId], references: [id], onDelete: Cascade)
+  modeloMicroEtapa ModeloMicroEtapa?       @relation(fields: [modeloMicroEtapaId], references: [id], onDelete: SetNull)
+  area             Area?                   @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  concluidaPor     Funcionario?            @relation("MicroEtapaConcluida", fields: [concluidaPorId], references: [id], onDelete: SetNull)
+  responsavel      Funcionario?            @relation("MicroEtapaResponsavel", fields: [responsavelId], references: [id], onDelete: SetNull)
   /// Envios do cliente para ESTE item. Vários: um recusado não apaga a linha,
   /// e o reenvio é um documento novo.
   documentos       DocumentoCertificacao[]
@@ -763,7 +841,7 @@ model NaoConformidade {
   atualizadoEm    DateTime                   @updatedAt @map("atualizado_em")
 
   certificacao CertificacaoProcesso @relation(fields: [certificacaoId], references: [id], onDelete: Cascade)
-  abertoPor    Funcionario?        @relation(fields: [abertoPorId], references: [id], onDelete: SetNull)
+  abertoPor    Funcionario?         @relation(fields: [abertoPorId], references: [id], onDelete: SetNull)
 
   @@index([certificacaoId])
   @@index([status, prazoResposta])
@@ -781,7 +859,7 @@ model CertificacaoHistorico {
   alteradoPorNome String              @map("alterado_por_nome") @db.VarChar(150)
   alteradoEm      DateTime            @default(now()) @map("alterado_em")
 
-  certificacao CertificacaoProcesso     @relation(fields: [certificacaoId], references: [id], onDelete: Cascade)
+  certificacao CertificacaoProcesso    @relation(fields: [certificacaoId], references: [id], onDelete: Cascade)
   alteradoPor  Funcionario?            @relation(fields: [alteradoPorId], references: [id], onDelete: SetNull)
   documentos   DocumentoCertificacao[]
 
@@ -797,8 +875,8 @@ model CertificacaoHistorico {
 /// cada documento entrou. Um anexo enviado antes da aprovação gera o seu
 /// próprio registro de histórico, de modo que todo arquivo tem data e autoria.
 model DocumentoCertificacao {
-  id             Int      @id @default(autoincrement())
-  historicoId    Int      @map("historico_id")
+  id                Int                @id @default(autoincrement())
+  historicoId       Int                @map("historico_id")
   /// Item do checklist que este documento responde. `null` = evidência da
   /// ETAPA, anexada pela equipe (o caso que já existia).
   ///
@@ -809,15 +887,15 @@ model DocumentoCertificacao {
   /// `SetNull`: se a microetapa deixar de existir, o arquivo continua sendo
   /// evidência válida da etapa. Apagá-lo junto destruiria prova por causa de
   /// uma mudança de checklist.
-  microEtapaId   Int?     @map("micro_etapa_id")
+  microEtapaId      Int?               @map("micro_etapa_id")
   /// Nome original enviado pelo usuário, só para exibição/download.
-  nomeArquivo    String   @map("nome_arquivo") @db.VarChar(255)
+  nomeArquivo       String             @map("nome_arquivo") @db.VarChar(255)
   /// Caminho relativo em /uploads (nome real é um UUID).
-  arquivoUrl     String   @map("arquivo_url") @db.VarChar(255)
-  tipoMime       String   @map("tipo_mime") @db.VarChar(100)
-  tamanhoBytes   Int      @map("tamanho_bytes")
-  enviadoPorId   Int?     @map("enviado_por_id")
-  enviadoPorNome String   @map("enviado_por_nome") @db.VarChar(150)
+  arquivoUrl        String             @map("arquivo_url") @db.VarChar(255)
+  tipoMime          String             @map("tipo_mime") @db.VarChar(100)
+  tamanhoBytes      Int                @map("tamanho_bytes")
+  enviadoPorId      Int?               @map("enviado_por_id")
+  enviadoPorNome    String             @map("enviado_por_nome") @db.VarChar(150)
   /// Quem enviou foi o CLIENTE, e não a equipe.
   ///
   /// Campo próprio, e não `enviadoPorId IS NULL`: aquele `null` já significa
@@ -825,22 +903,22 @@ model DocumentoCertificacao {
   /// `SetNull`) —, e a tela decide por ele o que exibir e quais ações oferecer.
   /// Um booleano explícito sobrevive à exclusão do colaborador, como as
   /// autorias desnormalizadas ao lado.
-  enviadoPorCliente Boolean @default(false) @map("enviado_por_cliente")
+  enviadoPorCliente Boolean            @default(false) @map("enviado_por_cliente")
   /// Aceito ou não. `null` = **não passa por aceite**: é evidência que a
   /// própria equipe anexou, e era o caso de toda linha anterior a 17/11/2026.
   ///
   /// `null` NÃO é "pendente". Marcar as evidências antigas como pendentes
   /// inventaria uma fila de avaliação que nunca existiu, e ela apareceria na
   /// tela como trabalho a fazer.
-  situacao       SituacaoDocumento? @map("situacao")
+  situacao          SituacaoDocumento? @map("situacao")
   /// Parecer da equipe. **Obrigatório na recusa** — documento devolvido sem
   /// motivo é um reenvio às cegas. Imposto no banco por `ck_documento_avaliacao`.
-  parecer        String?  @db.Text
-  avaliadoPorId   Int?     @map("avaliado_por_id")
+  parecer           String?            @db.Text
+  avaliadoPorId     Int?               @map("avaliado_por_id")
   /// Desnormalizado, como as demais autorias: sobrevive à exclusão do autor.
-  avaliadoPorNome String?  @map("avaliado_por_nome") @db.VarChar(150)
-  avaliadoEm      DateTime? @map("avaliado_em")
-  criadoEm       DateTime @default(now()) @map("criado_em")
+  avaliadoPorNome   String?            @map("avaliado_por_nome") @db.VarChar(150)
+  avaliadoEm        DateTime?          @map("avaliado_em")
+  criadoEm          DateTime           @default(now()) @map("criado_em")
 
   historico   CertificacaoHistorico   @relation(fields: [historicoId], references: [id], onDelete: Cascade)
   enviadoPor  Funcionario?            @relation(fields: [enviadoPorId], references: [id], onDelete: SetNull)
@@ -919,12 +997,12 @@ model Notificacao {
 /// número imutável, validade explícita e um status próprio — suspender ou
 /// cancelar um certificado é diferente de mexer na trilha que o originou.
 model Certificado {
-  id        Int    @id @default(autoincrement())
+  id         Int    @id @default(autoincrement())
   processoId Int    @map("processo_id")
   /// Sequencial por ano: PROCERT-2026-000045.
-  numero    String @unique @db.VarChar(30)
+  numero     String @unique @db.VarChar(30)
   /// O que exatamente está certificado (modelo, variante, faixa de aplicação).
-  escopo    String @db.Text
+  escopo     String @db.Text
 
   dataEmissao  DateTime          @default(now()) @map("data_emissao")
   dataValidade DateTime          @map("data_validade")
@@ -940,8 +1018,8 @@ model Certificado {
   criadoEm       DateTime @default(now()) @map("criado_em")
   atualizadoEm   DateTime @updatedAt @map("atualizado_em")
 
-  processo    Processo      @relation(fields: [processoId], references: [id], onDelete: Restrict)
-  emitidoPor Funcionario? @relation(fields: [emitidoPorId], references: [id], onDelete: SetNull)
+  processo   Processo               @relation(fields: [processoId], references: [id], onDelete: Restrict)
+  emitidoPor Funcionario?           @relation(fields: [emitidoPorId], references: [id], onDelete: SetNull)
   historico  CertificadoHistorico[]
 
   @@index([processoId, dataEmissao])
@@ -953,15 +1031,15 @@ model Certificado {
 /// `Certificado.motivoStatus` guarda só o último motivo, e a reativação o
 /// limpa — sem esta tabela, uma suspensão revertida não deixava rastro.
 model CertificadoHistorico {
-  id             Int               @id @default(autoincrement())
-  certificadoId  Int               @map("certificado_id")
-  statusAnterior StatusCertificado @map("status_anterior")
-  statusNovo     StatusCertificado @map("status_novo")
-  motivo         String?           @db.Text
-  alteradoPorId  Int?              @map("alterado_por_id")
+  id              Int               @id @default(autoincrement())
+  certificadoId   Int               @map("certificado_id")
+  statusAnterior  StatusCertificado @map("status_anterior")
+  statusNovo      StatusCertificado @map("status_novo")
+  motivo          String?           @db.Text
+  alteradoPorId   Int?              @map("alterado_por_id")
   /// Desnormalizado: a autoria sobrevive à exclusão do colaborador.
-  alteradoPorNome String           @map("alterado_por_nome") @db.VarChar(150)
-  criadoEm       DateTime          @default(now()) @map("criado_em")
+  alteradoPorNome String            @map("alterado_por_nome") @db.VarChar(150)
+  criadoEm        DateTime          @default(now()) @map("criado_em")
 
   certificado Certificado  @relation(fields: [certificadoId], references: [id], onDelete: Cascade)
   alteradoPor Funcionario? @relation(fields: [alteradoPorId], references: [id], onDelete: SetNull)
@@ -973,7 +1051,7 @@ model CertificadoHistorico {
 /// Pagamentos do processo (legado: tbl_pagamento — antes só era lido).
 model Pagamento {
   id            Int             @id @default(autoincrement())
-  processoId     Int             @map("processo_id")
+  processoId    Int             @map("processo_id")
   valor         Decimal         @default(0) @db.Decimal(12, 2)
   status        StatusPagamento @default(PENDENTE)
   dataPagamento DateTime?       @map("data_pagamento")

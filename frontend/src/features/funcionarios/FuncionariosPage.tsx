@@ -48,6 +48,8 @@ export function FuncionariosPage() {
     onSuccess: () => {
       toast.success('Status atualizado.');
       void queryClient.invalidateQueries({ queryKey: ['funcionarios'] });
+      // Desativado sai das seletoras de responsável por área.
+      void queryClient.invalidateQueries({ queryKey: ['areas'] });
       setAlvo(null);
     },
     onError: (erro) => toast.error(mensagemDeErro(erro)),

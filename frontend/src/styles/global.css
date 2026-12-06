@@ -1491,7 +1491,8 @@ table.tabela {
 
 /* O <option> nativo não aceita fundo translúcido: precisa de cor sólida. */
 .campo select option,
-.micro-editor__campos select option {
+.micro-editor__campos select option,
+.processo__responsavel select option {
   background: var(--fundo-degrade);
   color: var(--texto);
 }
@@ -3393,6 +3394,36 @@ fieldset.secao-form legend {
   white-space: nowrap;
 }
 
+/* Abaixo do item, na faixa inteira, alinhado ao texto e não à caixa. A linha
+   do checklist passa a quebrar para caber aqui. */
+.processo__checklist li {
+  flex-wrap: wrap;
+}
+
+.processo__responsavel {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
+  padding: 0 var(--espaco-2) var(--espaco-1) calc(var(--espaco-2) * 2 + 13px);
+  margin-top: -4px;
+}
+
+.processo__responsavel:empty {
+  display: none;
+}
+
+.processo__responsavel select {
+  max-width: 240px;
+  padding: 4px 8px;
+  border-radius: var(--raio-sm);
+  border: 1px solid var(--vidro-borda);
+  background: var(--vidro-fundo);
+  color: var(--texto);
+  font: inherit;
+}
+
 .processo__link-timeline {
   margin-top: var(--espaco-5);
   width: 100%;
@@ -3523,6 +3554,9 @@ fieldset.secao-form legend {
 /* A caixa ocupa a faixa inteira, abaixo de área e prazo: é uma decisão sobre o
    item, não um detalhe dele. O `width: auto` desfaz o `width: 100%` que vale
    para os campos de texto — sem ele a caixa de seleção esticaria pela coluna. */
+/* O responsável sugerido também ocupa a faixa: nome de pessoa não cabe na
+   coluna do prazo, e a escolha depende da área ao lado. */
+.micro-editor__responsavel,
 .micro-editor__pedido {
   grid-column: 1 / -1;
   display: flex;

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { FaseProcesso, PapelFuncional, TipoEtapa } from '@prisma/client';
+import { FaseProcesso, TipoEtapa } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -33,14 +33,29 @@ export class MicroEtapaModeloDto {
   nome!: string;
 
   @ApiPropertyOptional({
-    enum: PapelFuncional,
+    example: 3,
     description:
-      'Área responsável por este item. Omitido, o item segue a responsável ' +
-      'pela etapa — `null` aqui significa "a mesma da etapa", não "ninguém".',
+      'Área responsável por este item (id de `/areas`). Omitido, o item segue ' +
+      'a área da etapa — vazio aqui significa "a mesma da etapa", não "ninguém".',
   })
   @IsOptional()
-  @IsEnum(PapelFuncional)
-  papelResponsavel?: PapelFuncional;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  areaId?: number;
+
+  @ApiPropertyOptional({
+    example: 7,
+    description:
+      'Pessoa SUGERIDA para o item (id de funcionário). Cada processo copia na ' +
+      'abertura e pode trocar no próprio checklist. Precisa pertencer à área ' +
+      'efetiva do item — a dele ou, se omitida, a da etapa.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  responsavelId?: number;
 
   @ApiPropertyOptional({
     example: 8,
@@ -97,15 +112,17 @@ export class EtapaModeloDto {
   obrigatoria?: boolean;
 
   @ApiPropertyOptional({
-    enum: PapelFuncional,
+    example: 3,
     description:
-      'De quem é esta etapa no fluxo. Papel FUNCIONAL, não de acesso: nada ' +
-      'aqui concede ou restringe permissão — quem faz isso é `Role`. ' +
-      'Omitido, a etapa fica sem responsável definido.',
+      'Área de quem é esta etapa no fluxo (id de `/areas`). Eixo de TRABALHO, ' +
+      'não de acesso: nada aqui concede ou restringe permissão — quem faz isso ' +
+      'é `Role`. Omitido, a etapa fica sem área definida.',
   })
   @IsOptional()
-  @IsEnum(PapelFuncional)
-  papelResponsavel?: PapelFuncional;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  areaId?: number;
 
   @ApiPropertyOptional({
     enum: FaseProcesso,

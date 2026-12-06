@@ -111,6 +111,12 @@ const MENU: GrupoMenu[] = [
         papeis: ['ADMIN'],
         filhos: [
           {
+            para: '/equipe/areas',
+            rotulo: 'Áreas',
+            icone: 'pessoas',
+            papeis: ['ADMIN'],
+          },
+          {
             para: '/relatorios/equipe',
             rotulo: 'Desempenho',
             icone: 'grafico',
