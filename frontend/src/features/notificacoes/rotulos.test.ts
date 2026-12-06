@@ -76,6 +76,7 @@ describe('ROTULO_TIPO', () => {
       'DOCUMENTO_ENVIADO',
       'DOCUMENTO_ACEITO',
       'DOCUMENTO_RECUSADO',
+      'MICROETAPA_LIBERADA',
     ];
 
     const rotulos = tipos.map((tipo) => ROTULO_TIPO[tipo]);

@@ -777,10 +777,21 @@ Pontos que não devem regredir:
   sem avisar ninguém, em silêncio.
 - **O texto é COMPOSTO na gravação**, como as autorias desnormalizadas. Derivá-lo na
   leitura faria renomear a microetapa reescrever um aviso de três semanas atrás.
-- **`TipoNotificacao` é allowlist.** Três valores, todos sobre o documento pedido —
-  o evento que espera ação de uma pessoa específica. Aprovação de etapa, mudança de fase
-  e checklist fechado ficaram de fora: são visíveis no quadro, e nenhum aponta para
-  alguém em particular. Alargar a régua é acrescentar um valor no enum.
+- **`TipoNotificacao` é allowlist.** Os três de documento pedido, mais
+  `MICROETAPA_LIBERADA` (06/12/2026) — todos eventos que esperam ação de uma pessoa
+  específica. Aprovação de etapa, mudança de fase e checklist fechado continuam fora:
+  são visíveis no quadro, e nenhum aponta para alguém em particular. Alargar a régua é
+  acrescentar um valor no enum.
+- **`MICROETAPA_LIBERADA` vai ao responsável DO ITEM, não ao do processo** — a única
+  exceção à regra 1, porque o item já tem dono próprio. `MicroEtapasService.alternar`,
+  ao CONCLUIR (não ao remarcar nem desmarcar), avisa o dono do próximo item aberto do
+  mesmo checklist, pela `ordem`; se a marcação APROVOU a etapa, avisa o do 1º item
+  aberto da próxima etapa não aprovada (`avisarProxima`, escopo `seguintes`). Checklist
+  fechado sem aprovação não entrega a etapa seguinte, que ainda não começou. Item sem
+  responsável e quem é dono do próximo não recebem nada (`avisosPara`, regras 2 e 3). O
+  texto leva o prazo do item como data absoluta (`prazoSlaHoras` a partir da
+  conclusão). **Aprovação MANUAL na linha do tempo não avisa a etapa seguinte** — lacuna
+  conhecida, o caminho seria o mesmo `avisarProxima` dentro de `salvar`.
 - **`lidaEm` é data, não booleano**; marcar lida é idempotente (`lidaEm: null` no `where`),
   senão reabrir a central moveria o "lida em" de tudo para agora.
 - **Aviso de outra pessoa devolve 404, não 403** — 403 confirmaria que ele existe. O
