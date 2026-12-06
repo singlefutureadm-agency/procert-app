@@ -1572,7 +1572,9 @@ repositório de conta pessoal — a anotação anterior, de que estaria bloquead
 permissão, não vale mais.
 
 Desde 12/11/2026 há três branches protegidas pelo mesmo ruleset: `main` (integração,
-publica na Vercel), `qa` (homologação) e `prod` (a versão no ar no VPS da Locaweb). O
+só CI), `qa` (homologação — **publica na Vercel + Supabase desde 06/12/2026**, quando a
+branch de produção dos dois projetos da Vercel passou de `main` para `qa`) e `prod` (a
+versão no ar no VPS da Locaweb). O
 código anda `main` → `qa` → `prod`, sempre por PR — ver "Fluxo de contribuição" no `README.md`.
 
 Na prática: **todo trabalho vai por branch + PR**, o merge espera os dois jobs do CI, e
@@ -1640,7 +1642,7 @@ tratado, lembre que remover num commit novo não limpa o histórico.
 
 ## 8. Documentação de referência
 
-- **`DEPLOY.md`** — publicação: Parte I (Vercel + Supabase, push em `main`), Parte II
+- **`DEPLOY.md`** — publicação: Parte I (Vercel + Supabase = homologação, push em `qa`), Parte II
   (hospedagem própria com FTP, do legado) e Parte III (VPS Locaweb, CD a partir de `prod`).
 - **`DOCUMENTACAO.md`** (~150 KB, 17 seções) — a referência completa: arquitetura, modelo de
   dados campo a campo, referência da API endpoint a endpoint com contratos de payload,
