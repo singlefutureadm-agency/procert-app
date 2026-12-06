@@ -549,9 +549,7 @@ export class CertificacoesService {
         ) {
           continue;
         }
-        await this.avisos.gravar(
-          tx,
-          await avisosDaProxima(
+        const { avisos } = await avisosDaProxima(
             tx,
             {
               itemNome: null,
@@ -563,8 +561,8 @@ export class CertificacoesService {
             },
             'seguintes',
             usuario,
-          ),
-        );
+          );
+        await this.avisos.gravar(tx, avisos);
       }
     });
 

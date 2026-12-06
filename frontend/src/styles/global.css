@@ -3385,6 +3385,14 @@ fieldset.secao-form legend {
 
 /* Riscado E esmaecido: o risco sozinho some para quem tem baixa visão, e a cor
    sozinha não distingue concluído de pendente sob daltonismo. */
+/* Item que o sino mandou abrir ("sua vez"): destaque que não depende só de
+   cor — a borda tem espessura própria e o foco vai para a caixa dele. */
+.processo__item--foco {
+  outline: 2px solid var(--cor-primaria);
+  outline-offset: 4px;
+  border-radius: var(--raio-xs);
+}
+
 .processo__item--feito span {
   text-decoration: line-through;
   color: var(--texto-suave);

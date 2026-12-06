@@ -77,10 +77,12 @@ export async function avisosDaProxima(
   origem: OrigemDoAviso,
   escopo: 'etapa' | 'seguintes',
   usuario: UsuarioAutenticado,
-): Promise<AvisoAEnviar[]> {
+): Promise<{ avisos: AvisoAEnviar[]; destinatarioNome: string | null }> {
+  const nenhum = { avisos: [], destinatarioNome: null };
   const selectItem = {
     nome: true,
     responsavelId: true,
+    responsavel: { select: { nome: true } },
     prazoSlaHoras: true,
     certificacao: {
       select: {
@@ -119,7 +121,7 @@ export async function avisosDaProxima(
         select: selectItem,
       }));
   }
-  if (!proxima) return [];
+  if (!proxima) return nenhum;
 
   const avisos = avisosPara(proxima.responsavelId, usuario.id, {
     tipo: TipoNotificacao.MICROETAPA_LIBERADA,
@@ -135,7 +137,7 @@ export async function avisosDaProxima(
       usuario.nome,
     ),
   });
-  if (avisos.length === 0) return [];
+  if (avisos.length === 0) return nenhum;
 
   const [aviso] = avisos;
   const repetido = await tx.notificacao.findFirst({
@@ -148,5 +150,10 @@ export async function avisosDaProxima(
     },
     select: { id: true },
   });
-  return repetido ? [] : avisos;
+  // O nome volta para a tela dizer a quem o aviso foi — mesmo quando ele já
+  // estava na caixa e não foi regravado: a pessoa continua avisada.
+  return {
+    avisos: repetido ? [] : avisos,
+    destinatarioNome: proxima.responsavel?.nome ?? null,
+  };
 }

@@ -43,6 +43,12 @@ export interface ResultadoMarcacao {
   aviso: string | null;
   concluidas: number;
   total: number;
+  /**
+   * Quem foi avisado de que o próximo item é a vez dele — para a tela dizer.
+   * Vazio quando ninguém foi (item sem dono, sem próximo, ou quem marcou é o
+   * dono). Sem isso, quem conclui não sabe se o trabalho foi entregue a alguém.
+   */
+  avisados: string[];
 }
 
 /**
@@ -148,6 +154,17 @@ export class MicroEtapasService {
     concluida: boolean,
     usuario: UsuarioAutenticado,
   ): Promise<ResultadoMarcacao> {
+    const avisados: string[] = [];
+    const resultado = await this.marcar(id, concluida, usuario, avisados);
+    return { ...resultado, avisados };
+  }
+
+  private async marcar(
+    id: number,
+    concluida: boolean,
+    usuario: UsuarioAutenticado,
+    avisados: string[],
+  ): Promise<Omit<ResultadoMarcacao, 'avisados'>> {
     if (usuario.role === Role.CLIENTE) {
       throw new ForbiddenException(
         'Clientes acompanham o processo, mas não executam etapas.',
@@ -238,10 +255,48 @@ export class MicroEtapasService {
         },
       });
 
+      // Marcar um item é começar a etapa: ela sai de PENDENTE no mesmo
+      // commit, com histórico e `iniciadaEm`. Antes, o quadro mostrava "não
+      // iniciada" com metade do checklist feito. Trava a linha e relê: se
+      // outra marcação (ou pessoa) já a mudou, adota o que está gravado — senão
+      // a aprovação abaixo compararia com um PENDENTE que não existe mais, e
+      // dois últimos itens marcados juntos não aprovariam nunca.
+      if (concluida && certificacao.status === StatusCertificacao.PENDENTE) {
+        const [atual] = await tx.$queryRaw<
+          { status: StatusCertificacao; iniciadaEm: Date | null }[]
+        >`SELECT status::text AS status, iniciada_em AS "iniciadaEm" FROM certificacoes_processo WHERE id = ${certificacao.id} FOR UPDATE`;
+        if (atual?.status === StatusCertificacao.PENDENTE) {
+          const marcos = marcosDaTransicao(
+            { status: atual.status, iniciadaEm: atual.iniciadaEm ?? null },
+            StatusCertificacao.EM_ANDAMENTO,
+            true,
+          );
+          await tx.certificacaoProcesso.update({
+            where: { id: certificacao.id },
+            data: { status: StatusCertificacao.EM_ANDAMENTO, ...marcos },
+          });
+          await tx.certificacaoHistorico.create({
+            data: {
+              certificacaoId: certificacao.id,
+              statusAnterior: StatusCertificacao.PENDENTE,
+              statusNovo: StatusCertificacao.EM_ANDAMENTO,
+              observacao: `Iniciada ao concluir o item "${micro.nome}" do checklist.`,
+              alteradoPorId: usuario.id,
+              alteradoPorNome: usuario.nome,
+            },
+          });
+          certificacao.status = StatusCertificacao.EM_ANDAMENTO;
+          certificacao.iniciadaEm = marcos.iniciadaEm ?? atual.iniciadaEm ?? null;
+        } else if (atual) {
+          certificacao.status = atual.status;
+          certificacao.iniciadaEm = atual.iniciadaEm ?? null;
+        }
+      }
+
       // Só a CONCLUSÃO libera o próximo. Remarcar o que já estava marcado não
       // é conclusão nova, e desmarcar não entrega nada a ninguém.
       if (concluida && !micro.concluida) {
-        await this.avisarProxima(tx, origem, 'etapa', usuario);
+        await this.avisarProxima(tx, origem, 'etapa', usuario, avisados);
       }
     });
 
@@ -305,7 +360,7 @@ export class MicroEtapasService {
       }
     }
 
-    const aprovou = await this.aprovar(certificacao, usuario, origem);
+    const aprovou = await this.aprovar(certificacao, usuario, origem, avisados);
     if (!aprovou) {
       return {
         etapaAprovada: false,
@@ -328,11 +383,16 @@ export class MicroEtapasService {
     origem: OrigemDoAviso,
     escopo: 'etapa' | 'seguintes',
     usuario: UsuarioAutenticado,
+    avisados: string[],
   ): Promise<void> {
-    await this.notificacoes.gravar(
+    const { avisos, destinatarioNome } = await avisosDaProxima(
       tx,
-      await avisosDaProxima(tx, origem, escopo, usuario),
+      origem,
+      escopo,
+      usuario,
     );
+    await this.notificacoes.gravar(tx, avisos);
+    if (destinatarioNome) avisados.push(destinatarioNome);
   }
 
   private contar(certificacaoId: number) {
@@ -372,6 +432,7 @@ export class MicroEtapasService {
     },
     usuario: UsuarioAutenticado,
     origem: OrigemDoAviso,
+    avisados: string[],
   ): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
       const [atual] = await tx.$queryRaw<
@@ -406,7 +467,7 @@ export class MicroEtapasService {
       });
 
       // A etapa fechou: o trabalho passa para a próxima, no mesmo commit.
-      await this.avisarProxima(tx, origem, 'seguintes', usuario);
+      await this.avisarProxima(tx, origem, 'seguintes', usuario, avisados);
       return true;
     });
   }

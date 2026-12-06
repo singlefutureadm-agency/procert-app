@@ -638,6 +638,13 @@ derivado: derivado, uma NC resolvida (que devolve a etapa a `EM_ANDAMENTO` com
 os itens ainda marcados) se reaprovaria sozinha. E a automação **não contorna
 `exigeDocumento`**.
 
+**Marcar um item é começar a etapa** (06/12/2026). Concluir item em etapa `PENDENTE`
+a leva a `EM_ANDAMENTO` no mesmo commit, com histórico ("Iniciada ao concluir o item…")
+e `iniciadaEm` — antes, o quadro mostrava "não iniciada" com metade do checklist feito.
+Trava a linha e confere o status lido; a aprovação que vier na mesma marcação parte do
+`EM_ANDAMENTO`. Desmarcar não volta a `PENDENTE`. Efeito no ciclo: etapa com checklist
+deixa de contar como "aprovação direta".
+
 **Cancelar não é desativar.** `Processo.canceladoEm` é desfecho do processo e o
 mantém visível na coluna própria; `status: INATIVO` é soft delete do cadastro.
 As etapas ficam como pararam.
@@ -793,7 +800,10 @@ Pontos que não devem regredir:
   seguinte, que ainda não começou. Item sem responsável e quem é dono do próximo não
   recebem nada (`avisosPara`, regras 2 e 3), e aviso idêntico ainda não lido não se
   repete. O texto leva o prazo do item como data absoluta (`prazoSlaHoras` a partir do
-  evento). Sondagem ao vivo: `procert-auditoria/scripts/avisos.mjs`.
+  evento). A marcação devolve `avisados` (nomes) e a tela diz a quem o trabalho foi
+  entregue; clicar no aviso abre o processo com `?foco=meu-item`, que rola até o 1º
+  item aberto da pessoa logada (`data-meu-item`) e foca a caixa dele. Sondagem ao vivo:
+  `procert-auditoria/scripts/avisos.mjs`.
 - **`lidaEm` é data, não booleano**; marcar lida é idempotente (`lidaEm: null` no `where`),
   senão reabrir a central moveria o "lida em" de tudo para agora.
 - **Aviso de outra pessoa devolve 404, não 403** — 403 confirmaria que ele existe. O
