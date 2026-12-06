@@ -25,7 +25,7 @@ Migração do sistema legado em PHP (MVC artesanal + MySQL) para uma stack moder
 | API | https://procert-api-singlefutureadm-9995s-projects.vercel.app/api |
 | Banco e arquivos | Supabase (PostgreSQL 17 + Storage), região `sa-east-1` |
 
-Push em `main` publica sozinho. O passo a passo, as variáveis de ambiente e as armadilhas
+Esta é a **homologação**: push em `qa` publica sozinho (desde 06/12/2026; antes era `main`). O passo a passo, as variáveis de ambiente e as armadilhas
 desta hospedagem estão em **[DEPLOY.md](./DEPLOY.md)**, Parte I.
 
 Desde 12/11/2026 há uma segunda hospedagem: um **VPS da Locaweb** (Ubuntu 24.04, nginx,
@@ -276,8 +276,8 @@ As três branches de longa duração, e a ordem em que o código anda entre elas
 
 | Branch | Papel | Como recebe código |
 |---|---|---|
-| `main` | integração; publica na Vercel | PR de `tipo/descricao-curta` |
-| `qa` | homologação | PR de `main` → `qa` |
+| `main` | integração (só CI) | PR de `tipo/descricao-curta` |
+| `qa` | homologação; publica na Vercel + Supabase (`procert-app.vercel.app`) | PR de `main` → `qa` |
 | `prod` | a versão no ar no VPS (Locaweb) | PR de `qa` → `prod` |
 
 As três têm a mesma proteção (ruleset do repositório): sem push direto, sem

@@ -27,12 +27,21 @@ documento tem duas partes, e a ordem importa:
 | Arquivos enviados | Supabase Storage | buckets `procert-publico` e `procert-privado` |
 
 Os dois projetos da Vercel apontam para **o mesmo repositório**, com
-`rootDirectory` diferente (`backend/` e `frontend/`) e branch de produção `main`.
+`rootDirectory` diferente (`backend/` e `frontend/`) e branch de produção **`qa`**
+(era `main` até 06/12/2026).
+
+> **A Vercel + Supabase é o ambiente de HOMOLOGAÇÃO**, não a produção dos
+> clientes — essa é o VPS (Parte III). O "Production" do vocabulário da Vercel
+> quer dizer só "o deploy do domínio fixo `procert-app.vercel.app`". Desde
+> 06/12/2026 ele acompanha a branch `qa`, para que o fluxo
+> `main` → `qa` → `prod` tenha um ambiente de verdade em cada degrau: `main`
+> só integra (CI), `qa` publica na Vercel, `prod` publica no VPS. Os deploys de
+> *preview* (branch ou PR) não têm variáveis de ambiente e não sobem a API.
 
 ## 2. Como uma mudança vai ao ar
 
-**Push em `main` publica em produção.** Push em branch ou PR publica um
-*preview*. Não há passo manual — a integração com o GitHub faz o deploy sozinha,
+**Push em `qa` publica** (o PR `main` → `qa`). Push em `main`, em branch ou
+PR publica só um *preview*, que não sobe a API por falta de variáveis. Não há passo manual — a integração com o GitHub faz o deploy sozinha,
 **migration incluída**: desde 26/08/2026 o build de produção roda
 `prisma migrate deploy` antes de compilar (§5), e reprova se ela não aplicar.
 
