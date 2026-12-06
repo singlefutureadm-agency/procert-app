@@ -179,6 +179,9 @@ export interface ModeloMicroEtapa {
   ordem: number;
   /** Área do ITEM (id). `null` = a mesma da etapa, não "ninguém". */
   areaId: number | null;
+  /** Pessoa SUGERIDA; cada processo copia e pode trocar. Da área efetiva do item. */
+  responsavelId: number | null;
+  responsavel: { id: number; nome: string } | null;
   /** Prazo do ITEM, em horas. Independente do prazo da etapa. */
   prazoSlaHoras: number | null;
   /**
@@ -223,6 +226,8 @@ export interface MicroEtapaCertificacao {
   nome: string;
   ordem: number;
   area: AreaResumo | null;
+  /** De quem é o item NESTE processo. Endereçamento, não permissão. */
+  responsavel: { id: number; nome: string } | null;
   prazoSlaHoras: number | null;
   /** O item é um documento pedido ao cliente. Ver `ModeloMicroEtapa`. */
   exigeDocumento: boolean;
@@ -260,6 +265,7 @@ export interface ModeloEtapa {
 export interface MicroEtapaEntrada {
   nome: string;
   areaId?: number;
+  responsavelId?: number;
   prazoSlaHoras?: number;
   /** O item é um documento pedido ao cliente. Ver `ModeloMicroEtapa`. */
   exigeDocumento?: boolean;

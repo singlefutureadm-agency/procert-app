@@ -78,6 +78,15 @@ export const certificacoesApi = {
     return data;
   },
 
+  /** `null` deixa o item sem responsável. */
+  definirResponsavelMicroEtapa: async (id: number, responsavelId: number | null) => {
+    const { data } = await api.patch<{ id: number; responsavel: { id: number; nome: string } | null }>(
+      `/certificacoes/micro-etapas/${id}/responsavel`,
+      { responsavelId },
+    );
+    return data;
+  },
+
   painel: async (filtros: FiltrosCertificacoes) => {
     const { data } = await api.get<RespostaPaginada<LinhaPainelCertificacao>>(
       '/certificacoes',

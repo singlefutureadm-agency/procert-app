@@ -138,8 +138,10 @@ enum TipoEtapa {
 /// **LEGADO desde 05/12/2026** — substituído pela tabela `Area`, editável pelo
 /// admin. As colunas `papel_responsavel` continuam no banco só para que o
 /// rollback automático do deploy (que volta o código, não o schema) encontre o
-/// que o código anterior lê. Nenhum código novo deve ler nem escrever nelas;
-/// saem numa migration própria, com janela combinada.
+/// que o código anterior lê. Nenhum código novo deve ler nem escrever nelas:
+/// quem as mantém iguais a `area_id` é o trigger `sincroniza_area_legado`
+/// (migration `20261206120000_areas_sincroniza_legado`). Saem numa migration
+/// própria, com janela combinada, que derruba o trigger junto.
 enum PapelFuncional {
   CLIENTE
   TECNICO
@@ -273,25 +275,27 @@ model Funcionario {
   criadoEm       DateTime       @default(now()) @map("criado_em")
   atualizadoEm   DateTime       @updatedAt @map("atualizado_em")
 
-  estado                Estado?                  @relation(fields: [estadoId], references: [id], onDelete: SetNull)
+  estado                 Estado?                  @relation(fields: [estadoId], references: [id], onDelete: SetNull)
   /// Clientes sob responsabilidade deste funcionário. Ver `Cliente.responsavelId`.
-  carteira              Cliente[]                @relation("CarteiraCliente")
-  historicoAlteracao    CertificacaoHistorico[]
-  naoConformidades      NaoConformidade[]
-  certificadosEmitidos  Certificado[]
-  historicoCertificados CertificadoHistorico[]
-  documentosEnviados    DocumentoCertificacao[]
+  carteira               Cliente[]                @relation("CarteiraCliente")
+  historicoAlteracao     CertificacaoHistorico[]
+  naoConformidades       NaoConformidade[]
+  certificadosEmitidos   Certificado[]
+  historicoCertificados  CertificadoHistorico[]
+  documentosEnviados     DocumentoCertificacao[]
   /// Documentos do cliente que este funcionário aceitou ou recusou.
-  documentosAvaliados   DocumentoCertificacao[]  @relation("DocumentoAvaliado")
-  aparenciaAtualizada   ConfiguracaoAparencia[]
-  microEtapasConcluidas MicroEtapaCertificacao[] @relation("MicroEtapaConcluida")
-  processosCancelados   Processo[]               @relation("ProcessoCancelado")
+  documentosAvaliados    DocumentoCertificacao[]  @relation("DocumentoAvaliado")
+  aparenciaAtualizada    ConfiguracaoAparencia[]
+  microEtapasConcluidas  MicroEtapaCertificacao[] @relation("MicroEtapaConcluida")
+  microEtapasPadrao      ModeloMicroEtapa[]       @relation("MicroEtapaModeloResponsavel")
+  microEtapasResponsavel MicroEtapaCertificacao[] @relation("MicroEtapaResponsavel")
+  processosCancelados    Processo[]               @relation("ProcessoCancelado")
   /// Processos de que este funcionário é o dono. Ver `Processo.responsavelId`.
-  processosResponsavel  Processo[]               @relation("ResponsavelProcesso")
+  processosResponsavel   Processo[]               @relation("ResponsavelProcesso")
   /// Avisos no painel endereçados a ele. Ver `Notificacao`.
-  notificacoes          Notificacao[]            @relation("NotificacaoDestinatario")
+  notificacoes           Notificacao[]            @relation("NotificacaoDestinatario")
   /// Áreas em que trabalha. Ver `Area`.
-  areas                 FuncionarioArea[]
+  areas                  FuncionarioArea[]
 
   @@index([role, status])
   @@map("funcionarios")
@@ -637,6 +641,11 @@ model ModeloMicroEtapa {
   /// Área deste item. Substitui `papelResponsavel` (legado), com a mesma
   /// semântica: `null` = "a mesma da etapa".
   areaId           Int?            @map("area_id")
+  /// Pessoa SUGERIDA para o item: cada processo copia na abertura e pode trocar
+  /// no próprio checklist. Precisa pertencer à área efetiva do item (a dele, ou
+  /// a da etapa quando nula) — conferido no service, não na FK. `SetNull`:
+  /// excluir a pessoa deixa o item sem sugestão, não apaga a trilha.
+  responsavelId    Int?            @map("responsavel_id")
   /// Prazo alvo DESTE item, em horas. Nulável: item sem prazo próprio.
   ///
   /// É independente do prazo da etapa e não o substitui: a etapa continua com
@@ -658,6 +667,7 @@ model ModeloMicroEtapa {
 
   modeloEtapa ModeloEtapa              @relation(fields: [modeloEtapaId], references: [id], onDelete: Cascade)
   area        Area?                    @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  responsavel Funcionario?             @relation("MicroEtapaModeloResponsavel", fields: [responsavelId], references: [id], onDelete: SetNull)
   copias      MicroEtapaCertificacao[]
 
   @@index([modeloEtapaId, ordem])
@@ -775,6 +785,10 @@ model MicroEtapaCertificacao {
   papelResponsavel   PapelFuncional? @map("papel_responsavel")
   /// Cópia de `ModeloMicroEtapa.areaId`. Substitui `papelResponsavel` (legado).
   areaId             Int?            @map("area_id")
+  /// De QUEM é este item neste processo. Copiado de `ModeloMicroEtapa` na
+  /// abertura e editável no checklist. Não restringe quem marca o item — é
+  /// endereçamento, como `Processo.responsavelId`.
+  responsavelId      Int?            @map("responsavel_id")
   prazoSlaHoras      Int?            @map("prazo_sla_horas")
   /// Cópia de `ModeloMicroEtapa.exigeDocumento`: este item é um documento
   /// pedido ao cliente, e só se conclui com um envio ACEITO.
@@ -791,6 +805,7 @@ model MicroEtapaCertificacao {
   modeloMicroEtapa ModeloMicroEtapa?       @relation(fields: [modeloMicroEtapaId], references: [id], onDelete: SetNull)
   area             Area?                   @relation(fields: [areaId], references: [id], onDelete: Restrict)
   concluidaPor     Funcionario?            @relation("MicroEtapaConcluida", fields: [concluidaPorId], references: [id], onDelete: SetNull)
+  responsavel      Funcionario?            @relation("MicroEtapaResponsavel", fields: [responsavelId], references: [id], onDelete: SetNull)
   /// Envios do cliente para ESTE item. Vários: um recusado não apaga a linha,
   /// e o reenvio é um documento novo.
   documentos       DocumentoCertificacao[]

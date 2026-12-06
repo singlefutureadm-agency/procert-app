@@ -163,6 +163,8 @@ export function FuncionarioFormPage() {
     onSuccess: () => {
       toast.success(editando ? 'Cadastro atualizado.' : 'Integrante cadastrado.');
       void queryClient.invalidateQueries({ queryKey: ['funcionarios'] });
+      // As seletoras de responsável e a contagem de pessoas por área vêm daqui.
+      void queryClient.invalidateQueries({ queryKey: ['areas'] });
       navegar('/equipe');
     },
     onError: (erro) => toast.error(mensagemDeErro(erro)),

@@ -15,7 +15,7 @@ import {
   StatusRegistro,
 } from '@prisma/client';
 
-import { SELECT_AREA_RESUMO } from '../areas/areas.service';
+import { SELECT_AREA_RESUMO, sugestaoValida, vinculosAtivos } from '../areas/areas.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   NaoConformidadesService,
@@ -75,6 +75,8 @@ const INCLUDE_MICRO_ETAPAS = {
     // Área e prazo PRÓPRIOS do item — uma etapa de ensaio costuma cruzar áreas
     // (receber amostra é da Qualidade, executar é do Técnico).
     area: { select: SELECT_AREA_RESUMO },
+    // De quem é o item NESTE processo — a tela mostra "Miguel — Qualidade".
+    responsavel: { select: { id: true, nome: true } },
     prazoSlaHoras: true,
     // O item é um documento PEDIDO ao cliente — ver `ModeloMicroEtapa`.
     exigeDocumento: true,
@@ -591,6 +593,7 @@ export class CertificacoesService {
       select: {
         id: true,
         ordem: true,
+        areaId: true,
         microEtapas: { orderBy: { ordem: 'asc' } },
       },
     });
@@ -605,6 +608,11 @@ export class CertificacoesService {
     // o `createMany` recriaria a trilha com os checklists vazios, sem erro.
     await this.prisma.$transaction(async (tx) => {
       await tx.certificacaoProcesso.deleteMany({ where: { processoId } });
+      // Sugestão da trilha só vale se a pessoa ainda for ativa e da área.
+      const vinculos = await vinculosAtivos(
+        tx,
+        etapas.flatMap((e) => e.microEtapas.map((m) => m.responsavelId)),
+      );
 
       for (const etapa of etapas) {
         await tx.certificacaoProcesso.create({
@@ -632,6 +640,7 @@ export class CertificacoesService {
                 modeloMicroEtapaId: micro.id,
                 nome: micro.nome,
                 areaId: micro.areaId,
+                responsavelId: sugestaoValida(vinculos, micro.responsavelId, micro.areaId ?? etapa.areaId),
                 prazoSlaHoras: micro.prazoSlaHoras,
                 exigeDocumento: micro.exigeDocumento,
                 ordem: micro.ordem,
@@ -789,6 +798,11 @@ export class CertificacoesService {
         where: { id: processoId },
         data: { modeloTrilhaId: vigente.id },
       });
+      const vinculos = await vinculosAtivos(
+        tx,
+        vigente.etapas.flatMap((e) => (e.microEtapas ?? []).map((m) => m.responsavelId)),
+      );
+      const areaDaEtapa = new Map(vigente.etapas.map((e) => [e.id, e.areaId]));
 
       for (const etapa of situacao.etapasAAdicionar) {
         const certificacao = await tx.certificacaoProcesso.create({
@@ -807,6 +821,7 @@ export class CertificacoesService {
                 modeloMicroEtapaId: micro.id,
                 nome: micro.nome,
                 areaId: micro.areaId,
+                responsavelId: sugestaoValida(vinculos, micro.responsavelId, micro.areaId ?? areaDaEtapa.get(etapa.id)),
                 prazoSlaHoras: micro.prazoSlaHoras,
                 exigeDocumento: micro.exigeDocumento,
                 ordem: micro.ordem,

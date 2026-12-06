@@ -84,9 +84,28 @@ export function ModalEtapaModelo({
     handleSubmit,
     reset,
     watch,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm<Formulario>({ resolver: zodResolver(esquema) });
   const { data: areas } = useAreas();
+
+  // O `<select>` não é controlado: se o `reset` rodou antes de as áreas
+  // chegarem, a opção não existia e o valor virou ''. Salvar então apagaria a
+  // área em silêncio — reaplica quando a lista chega.
+  const areasCarregadas = Boolean(areas);
+  useEffect(() => {
+    if (areasCarregadas && etapa?.areaId && !getValues('areaId')) {
+      setValue('areaId', String(etapa.areaId));
+    }
+  }, [areasCarregadas, etapa, getValues, setValue]);
+
+  /** Nome de quem já estava escolhido, para a seletora dizer quem é se a pessoa saiu da área. */
+  const nomesResponsaveis = new Map(
+    (etapa?.microEtapas ?? [])
+      .filter((m) => m.responsavel)
+      .map((m) => [m.responsavel!.id, m.responsavel!.nome]),
+  );
 
   /**
    * O checklist fica FORA do react-hook-form.
@@ -122,6 +141,7 @@ export function ModalEtapaModelo({
       (etapa?.microEtapas ?? []).map((micro) => ({
         nome: micro.nome,
         areaId: micro.areaId ?? undefined,
+        responsavelId: micro.responsavelId ?? undefined,
         prazoSlaHoras: micro.prazoSlaHoras ?? undefined,
         // Sem isto, reabrir a etapa desmarcava o pedido de documento do item,
         // e salvar o apagava em silêncio.
@@ -204,7 +224,19 @@ export function ModalEtapaModelo({
           erro={errors.areaId?.message}
           dica="Diz de quem é a etapa no fluxo. Não concede nem restringe acesso ao sistema. As áreas se cadastram em Equipe interna › Áreas."
         >
-          <select {...register('areaId')}>
+          <select
+            {...register('areaId', {
+              // Itens sem área própria herdam a da etapa: trocada ela, a
+              // pessoa escolhida para a área anterior sai junto, como na troca
+              // da área do próprio item.
+              onChange: () =>
+                setMicroEtapas((itens) =>
+                  itens.map((item) =>
+                    item.areaId ? item : { ...item, responsavelId: undefined },
+                  ),
+                ),
+            })}
+          >
             <option value="">Sem área definida</option>
             <OpcoesArea areas={areas} valor={etapa?.areaId} />
           </select>
@@ -214,7 +246,12 @@ export function ModalEtapaModelo({
           <textarea rows={3} {...register('descricao')} />
         </Campo>
 
-        <EditorMicroEtapas itens={microEtapas} aoMudar={setMicroEtapas} />
+        <EditorMicroEtapas
+          itens={microEtapas}
+          areaDaEtapa={watch('areaId') ? Number(watch('areaId')) : undefined}
+          nomesResponsaveis={nomesResponsaveis}
+          aoMudar={setMicroEtapas}
+        />
 
         <Campo
           label="Prazo alvo (horas)"

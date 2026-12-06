@@ -2,6 +2,7 @@ import { useId } from 'react';
 
 import { Icone } from '@/components/Icone';
 import { formatarPrazoSla } from '@/lib/formatadores';
+import { SeletorResponsavel } from '@/features/areas/SeletorResponsavel';
 import { OpcoesArea, useAreas } from '@/features/areas/useAreas';
 import type { MicroEtapaEntrada } from '@/types';
 
@@ -19,9 +20,15 @@ import type { MicroEtapaEntrada } from '@/types';
  */
 export function EditorMicroEtapas({
   itens,
+  areaDaEtapa,
+  nomesResponsaveis,
   aoMudar,
 }: {
   itens: MicroEtapaEntrada[];
+  /** A área que o item herda quando não tem a sua — régua do responsável. */
+  areaDaEtapa?: number;
+  /** Nome de quem já estava escolhido — a seletora mostra "(fora da área)" com ele. */
+  nomesResponsaveis?: Map<number, string>;
   aoMudar: (itens: MicroEtapaEntrada[]) => void;
 }) {
   const id = useId();
@@ -51,6 +58,8 @@ export function EditorMicroEtapas({
       <p className="texto-pequeno texto-fraco micro-editor__dica">
         Cada processo recebe uma cópia própria desta lista ao entrar na trilha, e
         é a cópia que a equipe marca. Área e prazo em branco seguem os da etapa.
+        O responsável é só uma sugestão, escolhida entre as pessoas da área do
+        item: cada processo pode trocar no próprio checklist.
         Marque <strong>Pedir documento</strong> para que o item seja um arquivo
         solicitado ao cliente: ele envia pelo painel, a equipe aceita ou recusa,
         e o item só se conclui com um envio aceito.
@@ -91,6 +100,9 @@ export function EditorMicroEtapas({
                 onChange={(evento) =>
                   alterar(indice, {
                     areaId: evento.target.value ? Number(evento.target.value) : undefined,
+                    // Trocar a área muda quem pode responder pelo item: a pessoa
+                    // escolhida para a área anterior sai junto.
+                    responsavelId: undefined,
                   })
                 }
               >
@@ -122,6 +134,23 @@ export function EditorMicroEtapas({
                   })
                 }
               />
+
+              {/* Item da área do cliente não recebe pessoa da equipe. */}
+              {!areas?.find((a) => a.id === (item.areaId ?? areaDaEtapa))?.cliente && (
+              <SeletorResponsavel
+                id={`${id}-responsavel-${indice}`}
+                rotulo={`Responsável sugerido da microetapa ${indice + 1}`}
+                className="micro-editor__responsavel"
+                areaId={item.areaId ?? areaDaEtapa}
+                valor={item.responsavelId}
+                nomeAtual={
+                  item.responsavelId ? nomesResponsaveis?.get(item.responsavelId) : undefined
+                }
+                aoMudar={(responsavelId) =>
+                  alterar(indice, { responsavelId: responsavelId ?? undefined })
+                }
+              />
+              )}
 
               {/* Rótulo VISÍVEL, não `apenas-leitor-tela` como os de cima: os
                   outros campos se explicam pelo placeholder, e uma caixa de

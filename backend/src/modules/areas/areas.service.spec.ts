@@ -5,7 +5,12 @@ import {
 } from '@nestjs/common';
 import { StatusRegistro } from '@prisma/client';
 
-import { AreasService, conferirAreas } from './areas.service';
+import {
+  AreasService,
+  conferirAreas,
+  conferirResponsaveis,
+  sugestaoValida,
+} from './areas.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { criarPrismaMock, PrismaMock } from '../../testing/prisma.mock';
 
@@ -67,6 +72,96 @@ describe('conferirAreas', () => {
       id: { in: number[] };
     };
     expect(where.id.in).toEqual([2]);
+  });
+});
+
+/**
+ * A régua do responsável por item: existe, está ativo e é da área efetiva.
+ * Quebrada, "Carlos — Qualidade" apareceria na tela para quem não é da
+ * Qualidade, sem erro nenhum.
+ */
+describe('conferirResponsaveis', () => {
+  let banco: PrismaMock;
+  let prisma: PrismaService;
+  const carlos = {
+    id: 7,
+    nome: 'Carlos',
+    status: StatusRegistro.ATIVO,
+    areas: [{ areaId: 3 }],
+  };
+
+  beforeEach(() => {
+    banco = criarPrismaMock();
+    prisma = banco.prisma as unknown as PrismaService;
+    banco.prisma.area.findMany.mockResolvedValue([
+      { id: 3, nome: 'Qualidade' },
+      { id: 2, nome: 'Técnico' },
+    ] as never);
+  });
+
+  it('sem pessoa proposta não consulta nada', async () => {
+    await conferirResponsaveis(prisma, [{ responsavelId: null, areaId: 3, item: 'x' }]);
+    expect(banco.prisma.funcionario.findMany).not.toHaveBeenCalled();
+  });
+
+  it('pessoa da área passa', async () => {
+    banco.prisma.funcionario.findMany.mockResolvedValue([carlos] as never);
+    await expect(
+      conferirResponsaveis(prisma, [{ responsavelId: 7, areaId: 3, item: 'Receber amostra' }]),
+    ).resolves.toBeUndefined();
+  });
+
+  it('pessoa de OUTRA área → 400 nomeando pessoa, área e item', async () => {
+    banco.prisma.funcionario.findMany.mockResolvedValue([carlos] as never);
+    await expect(
+      conferirResponsaveis(prisma, [{ responsavelId: 7, areaId: 2, item: 'Executar ensaio' }]),
+    ).rejects.toThrow('Carlos não faz parte da área "Técnico"');
+  });
+
+  it('item sem área aceita qualquer pessoa ativa', async () => {
+    banco.prisma.funcionario.findMany.mockResolvedValue([{ ...carlos, areas: [] }] as never);
+    await expect(
+      conferirResponsaveis(prisma, [{ responsavelId: 7, areaId: null, item: 'x' }]),
+    ).resolves.toBeUndefined();
+  });
+
+  it('pessoa inativa ou inexistente → 400', async () => {
+    banco.prisma.funcionario.findMany.mockResolvedValue([
+      { ...carlos, status: StatusRegistro.INATIVO },
+    ] as never);
+    await expect(
+      conferirResponsaveis(prisma, [{ responsavelId: 7, areaId: 3, item: 'x' }]),
+    ).rejects.toThrow('inativo');
+
+    banco.prisma.funcionario.findMany.mockResolvedValue([] as never);
+    await expect(
+      conferirResponsaveis(prisma, [{ responsavelId: 7, areaId: 3, item: 'x' }]),
+    ).rejects.toThrow('não encontrado');
+  });
+});
+
+/**
+ * A sugestão da trilha é copiada só se ainda vale. Copiada às cegas, todo
+ * processo novo nasceria com alguém que saiu da área ou da equipe.
+ */
+describe('sugestaoValida', () => {
+  // Carlos (7) é da Qualidade (3); quem está fora do mapa está inativo.
+  const vinculos = new Map([[7, [3]]]);
+
+  it('pessoa ativa da área efetiva → mantida', () => {
+    expect(sugestaoValida(vinculos, 7, 3)).toBe(7);
+  });
+  it('item sem área → qualquer pessoa ativa', () => {
+    expect(sugestaoValida(vinculos, 7, null)).toBe(7);
+  });
+  it('saiu da área → null', () => {
+    expect(sugestaoValida(vinculos, 7, 2)).toBeNull();
+  });
+  it('inativa (fora do mapa) → null', () => {
+    expect(sugestaoValida(vinculos, 8, 3)).toBeNull();
+  });
+  it('sem sugestão → null', () => {
+    expect(sugestaoValida(vinculos, null, 3)).toBeNull();
   });
 });
 

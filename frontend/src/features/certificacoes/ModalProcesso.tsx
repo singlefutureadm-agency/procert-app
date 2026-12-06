@@ -7,6 +7,9 @@ import { BadgeCertificacao } from '@/components/Badge';
 import { Carregando } from '@/components/Carregando';
 import { Icone } from '@/components/Icone';
 import { Modal } from '@/components/Modal';
+import { useAuth } from '@/auth/useAuth';
+import { rotuloResponsavel, SeletorResponsavel } from '@/features/areas/SeletorResponsavel';
+import { useAreas } from '@/features/areas/useAreas';
 import { processosApi } from '@/features/processos/api';
 import { ROTULO_FASE } from '@/features/trilhas/rotulos';
 import { mensagemDeErro } from '@/lib/api';
@@ -365,6 +368,22 @@ export function ChecklistEtapa({
   const concluidas = etapa.microEtapas.filter((m) => m.concluida).length;
   const total = etapa.microEtapas.length;
   const aprovada = etapa.status === 'APROVADO';
+  const { usuario } = useAuth();
+  const equipe = usuario?.role !== 'CLIENTE';
+  const { data: areas } = useAreas();
+  const queryClient = useQueryClient();
+
+  // Trocar a pessoa não depende de `salvando`: é endereçamento, não marcação,
+  // e o backend aceita mesmo em etapa aprovada.
+  const definirResponsavel = useMutation({
+    mutationFn: ({ id, responsavelId }: { id: number; responsavelId: number | null }) =>
+      certificacoesApi.definirResponsavelMicroEtapa(id, responsavelId),
+    onSuccess: () => {
+      toast.success('Responsável atualizado.');
+      void queryClient.invalidateQueries({ queryKey: ['certificacoes'] });
+    },
+    onError: (erro) => toast.error(mensagemDeErro(erro)),
+  });
 
   return (
         <>
@@ -431,6 +450,55 @@ export function ChecklistEtapa({
                     {micro.concluidaPorNome}
                   </span>
                 )}
+
+                {/* De QUEM é o item, na área EFETIVA dele (a da etapa quando
+                    ele não tem a sua). A equipe troca aqui; o cliente só lê. */}
+                <div className="processo__responsavel texto-pequeno">
+                  {equipe ? (
+                    // Item da área do cliente não recebe pessoa da equipe:
+                    // a seletora ali só diria "Ninguém na área".
+                    areas &&
+                    !areas.find((a) => a.id === (micro.area ?? etapa.etapa.area)?.id)
+                      ?.cliente && (
+                    <>
+                      <SeletorResponsavel
+                        id={`responsavel-micro-${micro.id}`}
+                        rotulo={`Responsável por ${micro.nome}`}
+                        areaId={micro.area?.id ?? etapa.etapa.area?.id}
+                        // Otimista enquanto grava: sem isto o `<select>`
+                        // voltava ao valor antigo até a recarga. Não se
+                        // desabilita no envio — desabilitar o controle focado
+                        // joga o foco no <body>.
+                        valor={
+                          definirResponsavel.isPending &&
+                          definirResponsavel.variables?.id === micro.id
+                            ? definirResponsavel.variables.responsavelId
+                            : micro.responsavel?.id
+                        }
+                        nomeAtual={micro.responsavel?.nome}
+                        desabilitado={bloqueado}
+                        aoMudar={(responsavelId) =>
+                          definirResponsavel.mutate({ id: micro.id, responsavelId })
+                        }
+                      />
+                      {/* A área própria já aparece ao lado do nome do item; a
+                          herdada da etapa, não — então é dita aqui. */}
+                      {!micro.area && etapa.etapa.area && (
+                        <span className="texto-fraco">{etapa.etapa.area.nome}</span>
+                      )}
+                    </>
+                    )
+                  ) : (
+                    micro.responsavel && (
+                      <span className="texto-fraco">
+                        {rotuloResponsavel(
+                          micro.responsavel.nome,
+                          (micro.area ?? etapa.etapa.area)?.nome,
+                        )}
+                      </span>
+                    )
+                  )}
+                </div>
               </li>
             ))}
           </ul>

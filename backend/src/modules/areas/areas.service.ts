@@ -64,6 +64,105 @@ export async function conferirAreas(
   }
 }
 
+/** Um item a conferir: a pessoa proposta e a área EFETIVA do item. */
+export interface ResponsavelProposto {
+  responsavelId?: number | null;
+  /** Do item, ou da etapa quando o item não tem a sua. `null` = qualquer pessoa ativa. */
+  areaId?: number | null;
+  /** Nome do item, para a mensagem dizer qual linha recusou. */
+  item: string;
+}
+
+/**
+ * Confere quem fica responsável por itens do checklist: a pessoa existe, está
+ * ATIVA e pertence à área efetiva do item. Item sem área aceita qualquer pessoa
+ * ativa — não há régua para conferir.
+ *
+ * Uma consulta para o lote todo: a trilha manda dezenas de itens de uma vez.
+ * Sem esta conferência a FK aceitaria qualquer funcionário, e "Carlos —
+ * Qualidade" apareceria na tela para alguém que não é da Qualidade.
+ */
+export async function conferirResponsaveis(
+  prisma: Prisma.TransactionClient | PrismaService,
+  propostos: ResponsavelProposto[],
+): Promise<void> {
+  const comPessoa = propostos.filter(
+    (p): p is ResponsavelProposto & { responsavelId: number } => !!p.responsavelId,
+  );
+  if (comPessoa.length === 0) return;
+
+  // Em sequência, não `Promise.all`: dentro de transação interativa o cliente
+  // é um só, e as duas consultas seriam enfileiradas de qualquer forma.
+  const pessoas = await prisma.funcionario.findMany({
+    where: { id: { in: [...new Set(comPessoa.map((p) => p.responsavelId))] } },
+    select: { id: true, nome: true, status: true, areas: { select: { areaId: true } } },
+  });
+  const areas = await prisma.area.findMany({
+    where: { id: { in: comPessoa.map((p) => p.areaId).filter((a): a is number => !!a) } },
+    select: { id: true, nome: true },
+  });
+
+  for (const proposto of comPessoa) {
+    const pessoa = pessoas.find((f) => f.id === proposto.responsavelId);
+    if (!pessoa) {
+      throw new BadRequestException(
+        `Funcionário ${proposto.responsavelId} não encontrado (item "${proposto.item}").`,
+      );
+    }
+    if (pessoa.status !== StatusRegistro.ATIVO) {
+      throw new BadRequestException(
+        `${pessoa.nome} está inativo e não pode ficar responsável pelo item "${proposto.item}".`,
+      );
+    }
+    if (proposto.areaId && !pessoa.areas.some((v) => v.areaId === proposto.areaId)) {
+      const area = areas.find((a) => a.id === proposto.areaId)?.nome ?? proposto.areaId;
+      throw new BadRequestException(
+        `${pessoa.nome} não faz parte da área "${area}" e não pode ficar responsável ` +
+          `pelo item "${proposto.item}". Inclua a pessoa na área pelo cadastro dela, em Equipe interna.`,
+      );
+    }
+  }
+}
+
+/**
+ * Áreas de cada pessoa ATIVA entre `ids` — a base de `sugestaoValida`.
+ *
+ * Quem saiu da equipe não entra no mapa: é assim que a sugestão de alguém
+ * desativado deixa de ser copiada.
+ */
+export async function vinculosAtivos(
+  prisma: Prisma.TransactionClient | PrismaService,
+  ids: (number | null | undefined)[],
+): Promise<Map<number, number[]>> {
+  const unicos = [...new Set(ids.filter((id): id is number => !!id))];
+  if (unicos.length === 0) return new Map();
+  const pessoas = await prisma.funcionario.findMany({
+    where: { id: { in: unicos }, status: StatusRegistro.ATIVO },
+    select: { id: true, areas: { select: { areaId: true } } },
+  });
+  return new Map(pessoas.map((p) => [p.id, p.areas.map((v) => v.areaId)]));
+}
+
+/**
+ * A sugestão da trilha, se ela ainda vale; senão `null`.
+ *
+ * A trilha é imutável em uso e a equipe muda: a pessoa sugerida pode ter saído
+ * da área ou sido desativada depois. Copiar assim mesmo faria o processo NASCER
+ * com um responsável que a própria régua recusaria — e "Carlos — Qualidade"
+ * na tela para quem não é mais da Qualidade. Melhor nascer sem ninguém, que a
+ * tela diz e a equipe resolve no checklist.
+ */
+export function sugestaoValida(
+  vinculos: Map<number, number[]>,
+  responsavelId: number | null | undefined,
+  areaId: number | null | undefined,
+): number | null {
+  if (!responsavelId) return null;
+  const areas = vinculos.get(responsavelId);
+  if (!areas) return null;
+  return !areaId || areas.includes(areaId) ? responsavelId : null;
+}
+
 /**
  * Áreas de trabalho da equipe. Ver `Area` no schema.
  *
@@ -86,6 +185,19 @@ export class AreasService {
       where: apenasAtivas ? { status: StatusRegistro.ATIVO } : undefined,
       select: SELECT_AREA,
       orderBy: [{ cliente: 'desc' }, { nome: 'asc' }],
+    });
+  }
+
+  /**
+   * Quem pode ficar responsável por um item desta área: só gente ATIVA, porque
+   * é a lista de escolha. Quem saiu continua aparecendo onde já foi escolhido.
+   */
+  async listarFuncionarios(id: number) {
+    await this.buscar(id);
+    return this.prisma.funcionario.findMany({
+      where: { status: StatusRegistro.ATIVO, areas: { some: { areaId: id } } },
+      select: { id: true, nome: true },
+      orderBy: { nome: 'asc' },
     });
   }
 

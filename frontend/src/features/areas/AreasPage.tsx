@@ -33,8 +33,13 @@ export function AreasPage() {
     queryFn: () => areasApi.listar(false),
   });
 
-  // Prefixo: a lista completa e a de ativas (seletoras) mudam juntas.
-  const recarregar = () => void queryClient.invalidateQueries({ queryKey: ['areas'] });
+  // Prefixo: a lista completa e a de ativas (seletoras) mudam juntas. Quadro,
+  // checklist e trilhas trazem o NOME da área embutido e precisam refazer.
+  const recarregar = () => {
+    for (const prefixo of ['areas', 'certificacoes', 'trilhas']) {
+      void queryClient.invalidateQueries({ queryKey: [prefixo] });
+    }
+  };
 
   const salvar = useMutation({
     mutationFn: () =>

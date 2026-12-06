@@ -34,6 +34,7 @@ import { QuadroService } from './quadro.service';
 import { MicroEtapasService } from './micro-etapas.service';
 import {
   AlternarMicroEtapaDto,
+  DefinirResponsavelMicroEtapaDto,
   AnexarDocumentoDto,
   AvaliarDocumentoDto,
   CancelarProcessoDto,
@@ -153,6 +154,21 @@ export class CertificacoesController {
     @CurrentUser() usuario: UsuarioAutenticado,
   ) {
     return this.microEtapas.alternar(id, dto.concluida, usuario);
+  }
+
+  /**
+   * Troca quem é responsável por um item do checklist neste processo. A trilha
+   * só SUGERE; quem decide, processo a processo, é a equipe.
+   */
+  @Patch('micro-etapas/:id/responsavel')
+  @Roles(Role.ADMIN, Role.FUNCIONARIO)
+  @ApiOperation({ summary: 'Define o responsável (pessoa) por uma microetapa do processo' })
+  definirResponsavelMicroEtapa(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: DefinirResponsavelMicroEtapaDto,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ) {
+    return this.microEtapas.definirResponsavel(id, dto.responsavelId, usuario);
   }
 
   @Get('processo/:processoId')

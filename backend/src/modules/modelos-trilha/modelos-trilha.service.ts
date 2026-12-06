@@ -7,7 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
-import { conferirAreas } from '../areas/areas.service';
+import { conferirAreas, conferirResponsaveis } from '../areas/areas.service';
 import {
   CriarVersaoTrilhaDto,
   EtapaModeloDto,
@@ -18,7 +18,13 @@ import {
 const INCLUDE_MODELO = {
   etapas: {
     orderBy: { ordem: 'asc' },
-    include: { microEtapas: { orderBy: { ordem: 'asc' } } },
+    include: {
+      microEtapas: {
+        orderBy: { ordem: 'asc' },
+        // O nome, para a tela mostrar "Miguel — Qualidade" sem segunda consulta.
+        include: { responsavel: { select: { id: true, nome: true } } },
+      },
+    },
   },
   _count: { select: { processos: true } },
 } satisfies Prisma.ModeloTrilhaInclude;
@@ -102,6 +108,7 @@ export class ModelosTrilhaService {
           microEtapas: etapa.microEtapas.map((micro) => ({
             nome: micro.nome,
             areaId: micro.areaId ?? undefined,
+            responsavelId: micro.responsavelId ?? undefined,
             prazoSlaHoras: micro.prazoSlaHoras ?? undefined,
             exigeDocumento: micro.exigeDocumento,
           })),
@@ -117,7 +124,7 @@ export class ModelosTrilhaService {
     // gravado, inclusive área desativada depois — barrar ali impediria
     // versionar por um motivo que a pessoa não escolheu agora.
     if (dto.etapas?.length) {
-      await conferirAreas(this.prisma, areasDasEtapas(dto.etapas));
+      await conferirDefinicao(this.prisma, dto.etapas);
     }
 
     const agregado = await this.prisma.modeloTrilha.aggregate({
@@ -159,7 +166,14 @@ export class ModelosTrilhaService {
   async substituirEtapas(modeloId: number, dto: SubstituirEtapasDto) {
     const modelo = await this.garantirEditavel(modeloId);
     garantirEtapaObrigatoria(dto.etapas);
-    await conferirAreas(this.prisma, areasDasEtapas(dto.etapas));
+    // O que já estava gravado nesta versão não é reconferido: a tela reenvia a
+    // lista inteira, e uma área ou pessoa desativada depois travaria qualquer
+    // edição da trilha por um motivo que ninguém escolheu agora.
+    const gravadas = await this.prisma.modeloEtapa.findMany({
+      where: { modeloTrilhaId: modeloId },
+      select: { areaId: true, microEtapas: { select: { areaId: true, responsavelId: true } } },
+    });
+    await conferirDefinicao(this.prisma, dto.etapas, gravadas);
 
     // `create` numa transação, e não `createMany`: as microetapas são relação
     // aninhada, e `createMany` as descartaria em silêncio.
@@ -410,6 +424,50 @@ export function garantirEtapaObrigatoria(
   }
 }
 
+/**
+ * Confere áreas e responsáveis que vieram no corpo. A área primeiro: a régua do
+ * responsável é a área, e recusar a pessoa por uma área que nem existe daria a
+ * mensagem errada.
+ */
+export async function conferirDefinicao(
+  prisma: PrismaService,
+  etapas: EtapaModeloDto[],
+  /** O que a versão já tinha: mantido, não é escolhido agora e não é reconferido. */
+  gravadas: {
+    areaId: number | null;
+    microEtapas: { areaId: number | null; responsavelId: number | null }[];
+  }[] = [],
+): Promise<void> {
+  const areasGravadas = new Set(
+    gravadas.flatMap((e) => [e.areaId, ...e.microEtapas.map((m) => m.areaId)]),
+  );
+  // Par pessoa + área EFETIVA: a mesma pessoa numa área nova é escolha nova.
+  const par = (pessoa: number | null | undefined, area: number | null | undefined) =>
+    `${pessoa}:${area ?? ''}`;
+  const paresGravados = new Set(
+    gravadas.flatMap((e) =>
+      e.microEtapas.map((m) => par(m.responsavelId, m.areaId ?? e.areaId)),
+    ),
+  );
+
+  await conferirAreas(
+    prisma,
+    areasDasEtapas(etapas).filter((area) => !area || !areasGravadas.has(area)),
+  );
+  await conferirResponsaveis(
+    prisma,
+    etapas
+      .flatMap((etapa) =>
+        (etapa.microEtapas ?? []).map((micro) => ({
+          responsavelId: micro.responsavelId,
+          areaId: micro.areaId ?? etapa.areaId,
+          item: micro.nome,
+        })),
+      )
+      .filter((p) => !paresGravados.has(par(p.responsavelId, p.areaId))),
+  );
+}
+
 /** Todas as áreas citadas nas etapas e nos itens, para `conferirAreas`. */
 export function areasDasEtapas(etapas: EtapaModeloDto[]): (number | undefined)[] {
   return etapas.flatMap((etapa) => [
@@ -431,6 +489,7 @@ export function paraCriacao(
       create: (microEtapas ?? []).map((micro, posicao) => ({
         nome: micro.nome.trim(),
         areaId: micro.areaId,
+        responsavelId: micro.responsavelId,
         prazoSlaHoras: micro.prazoSlaHoras,
         exigeDocumento: micro.exigeDocumento,
         ordem: posicao + 1,

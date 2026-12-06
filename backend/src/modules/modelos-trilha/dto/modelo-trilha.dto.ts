@@ -45,6 +45,19 @@ export class MicroEtapaModeloDto {
   areaId?: number;
 
   @ApiPropertyOptional({
+    example: 7,
+    description:
+      'Pessoa SUGERIDA para o item (id de funcionário). Cada processo copia na ' +
+      'abertura e pode trocar no próprio checklist. Precisa pertencer à área ' +
+      'efetiva do item — a dele ou, se omitida, a da etapa.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  responsavelId?: number;
+
+  @ApiPropertyOptional({
     example: 8,
     description:
       'Prazo alvo deste item, em HORAS (1 a 8760). É independente do prazo da ' +

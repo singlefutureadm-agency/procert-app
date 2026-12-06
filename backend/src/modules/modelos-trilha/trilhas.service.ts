@@ -16,9 +16,8 @@ import {
   VincularCategoriasDto,
 } from './dto/trilha.dto';
 import { EtapaModeloDto } from './dto/modelo-trilha.dto';
-import { conferirAreas } from '../areas/areas.service';
 import {
-  areasDasEtapas,
+  conferirDefinicao,
   garantirEtapaObrigatoria,
   paraCriacao,
 } from './modelos-trilha.service';
@@ -146,7 +145,7 @@ export class TrilhasService {
     const { etapas, ...dados } = dto;
     if (etapas?.length) {
       garantirEtapaObrigatoria(etapas);
-      await conferirAreas(this.prisma, areasDasEtapas(etapas));
+      await conferirDefinicao(this.prisma, etapas);
     }
 
     const trilha = await this.prisma.trilha.create({
@@ -431,6 +430,7 @@ function paraEntrada(etapa: {
   microEtapas: {
     nome: string;
     areaId: number | null;
+    responsavelId: number | null;
     prazoSlaHoras: number | null;
     exigeDocumento: boolean;
   }[];
@@ -447,6 +447,7 @@ function paraEntrada(etapa: {
     microEtapas: etapa.microEtapas.map((micro) => ({
       nome: micro.nome,
       areaId: micro.areaId ?? undefined,
+      responsavelId: micro.responsavelId ?? undefined,
       prazoSlaHoras: micro.prazoSlaHoras ?? undefined,
       exigeDocumento: micro.exigeDocumento,
     })),
