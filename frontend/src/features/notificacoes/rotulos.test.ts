@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TipoNotificacao } from '@/types';
-import { ROTULO_TIPO, tempoRelativo } from './rotulos';
+import { ROTULO_TIPO, textoAvisados, tempoRelativo } from './rotulos';
 
 /**
  * O "há quanto tempo" de um aviso.
@@ -76,10 +76,24 @@ describe('ROTULO_TIPO', () => {
       'DOCUMENTO_ENVIADO',
       'DOCUMENTO_ACEITO',
       'DOCUMENTO_RECUSADO',
+      'MICROETAPA_LIBERADA',
     ];
 
     const rotulos = tipos.map((tipo) => ROTULO_TIPO[tipo]);
     expect(rotulos.every(Boolean)).toBe(true);
     expect(new Set(rotulos).size).toBe(tipos.length);
+  });
+});
+
+describe('textoAvisados', () => {
+  it('ninguém avisado não gera toast', () => {
+    expect(textoAvisados([])).toBeNull();
+  });
+
+  it('junta os nomes em português', () => {
+    expect(textoAvisados(['Bruno'])).toBe(
+      'Aviso enviado a Bruno: o próximo item do checklist está liberado.',
+    );
+    expect(textoAvisados(['Ana', 'Bruno', 'Carla'])).toContain('Ana, Bruno e Carla:');
   });
 });

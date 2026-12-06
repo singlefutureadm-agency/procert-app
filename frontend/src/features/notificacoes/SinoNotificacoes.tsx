@@ -8,7 +8,7 @@ import { mensagemDeErro } from '@/lib/api';
 import { chaves } from '@/lib/queryClient';
 import type { Notificacao } from '@/types';
 import { notificacoesApi } from './api';
-import { ROTULO_TIPO, tempoRelativo } from './rotulos';
+import { ROTULO_TIPO, tempoRelativo, FOCO_MEU_ITEM } from './rotulos';
 
 /** De quanto em quanto tempo o badge reconsulta. Ver a nota em `Props`. */
 const INTERVALO_POLLING = 60_000;
@@ -211,7 +211,10 @@ function ItemAviso({
           de existir. Vira texto, e não um link morto. */}
       {aviso.processoId ? (
         <Link
-          to={`/certificacoes/processo/${aviso.processoId}`}
+          // "Sua vez" leva ao item da pessoa, não ao topo do processo.
+          to={`/certificacoes/processo/${aviso.processoId}${
+            aviso.tipo === 'MICROETAPA_LIBERADA' ? `?${FOCO_MEU_ITEM}` : ''
+          }`}
           className="sino__item-link"
           onClick={aoAbrir}
         >
