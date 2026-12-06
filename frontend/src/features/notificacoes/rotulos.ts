@@ -10,6 +10,7 @@ export const ROTULO_TIPO: Record<TipoNotificacao, string> = {
   DOCUMENTO_ENVIADO: 'Documento recebido',
   DOCUMENTO_ACEITO: 'Documento aceito',
   DOCUMENTO_RECUSADO: 'Documento recusado',
+  MICROETAPA_LIBERADA: 'Sua vez no checklist',
 };
 
 const MINUTO = 60_000;

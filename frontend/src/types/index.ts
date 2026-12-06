@@ -71,7 +71,8 @@ interface PessoaBase {
 export type TipoNotificacao =
   | 'DOCUMENTO_ENVIADO'
   | 'DOCUMENTO_ACEITO'
-  | 'DOCUMENTO_RECUSADO';
+  | 'DOCUMENTO_RECUSADO'
+  | 'MICROETAPA_LIBERADA';
 
 /**
  * Aviso no painel, endereçado a UMA pessoa da equipe.

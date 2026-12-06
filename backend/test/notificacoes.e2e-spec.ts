@@ -290,4 +290,63 @@ describe('Notificações (e2e)', () => {
       expect(segunda.body).toEqual({ marcadas: 0 });
     });
   });
+
+  /**
+   * Concluir um item do checklist entrega o próximo ao responsável DELE — não ao
+   * do processo. A etapa do cenário nasce aprovada, então o caso a reabre e
+   * devolve como estava.
+   */
+  describe('próximo item do checklist', () => {
+    it('concluir avisa o responsável do próximo item, com o prazo', async () => {
+      const db = prisma(app);
+      const original = await db.certificacaoProcesso.findUniqueOrThrow({
+        where: { id: c.certificacaoId },
+        select: { status: true, iniciadaEm: true, concluidaEm: true },
+      });
+      await db.certificacaoProcesso.update({
+        where: { id: c.certificacaoId },
+        data: { status: 'EM_ANDAMENTO', concluidaEm: null },
+      });
+      const [feito, proximo] = await Promise.all(
+        [2, 3].map((ordem) =>
+          db.microEtapaCertificacao.create({
+            data: {
+              certificacaoId: c.certificacaoId,
+              nome: `Item ${ordem}`,
+              ordem,
+              prazoSlaHoras: ordem === 3 ? 24 : null,
+              responsavelId: c.funcionarioId,
+            },
+          }),
+        ),
+      );
+
+      try {
+        const resposta = await http(app)
+          .patch(`/api/certificacoes/micro-etapas/${feito.id}`)
+          .set('Authorization', c.admin)
+          .send({ concluida: true });
+        expect(resposta.status).toBe(200);
+
+        const avisos = (await caixa(c.funcionario)).body;
+        expect(avisos.total).toBe(1);
+        expect(avisos.dados[0]).toMatchObject({
+          tipo: 'MICROETAPA_LIBERADA',
+          processoId: c.processoDonoId,
+        });
+        expect(avisos.dados[0].titulo).toContain(`"${proximo.nome}"`);
+        expect(avisos.dados[0].detalhe).toContain('Prazo: 24 h, até');
+        // Quem concluiu não recebe o próprio eco.
+        expect((await caixa(c.admin)).body.total).toBe(0);
+      } finally {
+        await db.microEtapaCertificacao.deleteMany({
+          where: { id: { in: [feito.id, proximo.id] } },
+        });
+        await db.certificacaoProcesso.update({
+          where: { id: c.certificacaoId },
+          data: original,
+        });
+      }
+    });
+  });
 });

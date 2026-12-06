@@ -4,13 +4,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Role, StatusCertificacao } from '@prisma/client';
+import { Prisma, Role, StatusCertificacao } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { UsuarioAutenticado } from '../../common/decorators/current-user.decorator';
 import { DocumentosCertificacaoService } from './documentos.service';
 import { garantirProcessoAberto, marcosDaTransicao } from './certificacoes.service';
 import { conferirResponsaveis } from '../areas/areas.service';
+import { NotificacoesService } from '../notificacoes/notificacoes.service';
+import { avisosDaProxima, OrigemDoAviso } from './proxima-microetapa';
 
 /**
  * Resolve a política de aprovação automática de um processo.
@@ -80,6 +82,7 @@ export class MicroEtapasService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly documentos: DocumentosCertificacaoService,
+    private readonly notificacoes: NotificacoesService,
   ) {}
 
   /**
@@ -156,12 +159,14 @@ export class MicroEtapasService {
       select: {
         id: true,
         nome: true,
+        ordem: true,
         concluida: true,
         exigeDocumento: true,
         certificacaoId: true,
         certificacao: {
           select: {
             id: true,
+            ordem: true,
             status: true,
             iniciadaEm: true,
             etapa: { select: { nome: true, exigeDocumento: true } },
@@ -211,16 +216,33 @@ export class MicroEtapasService {
       }
     }
 
-    await this.prisma.microEtapaCertificacao.update({
-      where: { id },
-      data: {
-        concluida,
-        // Desmarcar limpa a autoria: um nome ao lado de um item não concluído
-        // afirmaria que alguém o concluiu.
-        concluidaEm: concluida ? new Date() : null,
-        concluidaPorId: concluida ? usuario.id : null,
-        concluidaPorNome: concluida ? usuario.nome : null,
-      },
+    const origem: OrigemDoAviso = {
+      itemNome: micro.nome,
+      itemOrdem: micro.ordem,
+      certificacaoId: certificacao.id,
+      certificacaoOrdem: certificacao.ordem,
+      etapaNome: certificacao.etapa.nome,
+      processoId: certificacao.processo.id,
+    };
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.microEtapaCertificacao.update({
+        where: { id },
+        data: {
+          concluida,
+          // Desmarcar limpa a autoria: um nome ao lado de um item não concluído
+          // afirmaria que alguém o concluiu.
+          concluidaEm: concluida ? new Date() : null,
+          concluidaPorId: concluida ? usuario.id : null,
+          concluidaPorNome: concluida ? usuario.nome : null,
+        },
+      });
+
+      // Só a CONCLUSÃO libera o próximo. Remarcar o que já estava marcado não
+      // é conclusão nova, e desmarcar não entrega nada a ninguém.
+      if (concluida && !micro.concluida) {
+        await this.avisarProxima(tx, origem, 'etapa', usuario);
+      }
     });
 
     const { concluidas, total } = await this.contar(micro.certificacaoId);
@@ -283,7 +305,7 @@ export class MicroEtapasService {
       }
     }
 
-    const aprovou = await this.aprovar(certificacao, usuario);
+    const aprovou = await this.aprovar(certificacao, usuario, origem);
     if (!aprovou) {
       return {
         etapaAprovada: false,
@@ -299,6 +321,19 @@ export class MicroEtapasService {
   }
 
   // ------------------------------------------------------------- internos
+
+  /** Grava, no `tx` do evento, o aviso ao dono do próximo item. */
+  private async avisarProxima(
+    tx: Prisma.TransactionClient,
+    origem: OrigemDoAviso,
+    escopo: 'etapa' | 'seguintes',
+    usuario: UsuarioAutenticado,
+  ): Promise<void> {
+    await this.notificacoes.gravar(
+      tx,
+      await avisosDaProxima(tx, origem, escopo, usuario),
+    );
+  }
 
   private contar(certificacaoId: number) {
     return this.prisma.microEtapaCertificacao
@@ -336,6 +371,7 @@ export class MicroEtapasService {
       etapa: { nome: string };
     },
     usuario: UsuarioAutenticado,
+    origem: OrigemDoAviso,
   ): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
       const [atual] = await tx.$queryRaw<
@@ -368,6 +404,9 @@ export class MicroEtapasService {
           alteradoPorNome: usuario.nome,
         },
       });
+
+      // A etapa fechou: o trabalho passa para a próxima, no mesmo commit.
+      await this.avisarProxima(tx, origem, 'seguintes', usuario);
       return true;
     });
   }
