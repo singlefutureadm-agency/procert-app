@@ -527,6 +527,44 @@ ModeloEtapa ──1:N──► ModeloMicroEtapa        (definição, imutável c
 CertificacaoProcesso ──1:N──► MicroEtapaCertificacao   (é o que se marca)
 ```
 
+> **Desde 05/12/2026 a área é a tabela `Area`, não o enum `PapelFuncional`**
+> (migration `20261205120000_areas_editaveis`). O admin cadastra em
+> `/equipe/areas`; `ModeloEtapa`, `ModeloMicroEtapa` e `MicroEtapaCertificacao`
+> apontam por `areaId` (FK `Restrict` — área em uso não se exclui, desativa-se), e
+> cada `Funcionario` (ADMIN ou FUNCIONARIO) pertence a várias por
+> `FuncionarioArea`. A área com `cliente = true` nasce na migration, é fixa e não
+> recebe pessoa. As colunas `papel_responsavel` **continuam no banco** de propósito
+> (expand-contract: o rollback do CD volta código, não schema) e saem numa
+> migration própria. Enquanto existirem, o trigger `sincroniza_area_legado`
+> (migration `20261206120000_areas_sincroniza_legado`) mantém `area_id` e
+> `papel_responsavel` iguais nos dois sentidos — o código novo só grava a área,
+> e sem o trigger um rollback veria tudo sem área e o que ele gravasse voltaria
+> sem `area_id`. O mapa é por NOME das cinco áreas originais: área nova ou
+> renomeada grava o enum nulo. **A migration de contract derruba o trigger e a
+> função junto com as colunas.** `conferirAreas()` (`modules/areas`) valida o que entra; na
+> edição da pessoa, só os vínculos NOVOS passam por ela. `areaId` é campo de
+> microetapa e entra nos seis pontos de cópia. Tudo abaixo sobre `PapelFuncional`
+> vale para `Area`.
+>
+> **Responsável (PESSOA) por microetapa** — `ModeloMicroEtapa.responsavelId` é a
+> SUGESTÃO da trilha; `MicroEtapaCertificacao.responsavelId` é o do processo,
+> copiado na abertura (e em reiniciar/migrar) e trocado no checklist por
+> `PATCH /certificacoes/micro-etapas/:id/responsavel` (`null` desatribui). A régua
+> é a área EFETIVA do item — a dele ou, nula, a da etapa: `conferirResponsaveis()`
+> exige pessoa ATIVA e vinculada a ela; item sem área aceita qualquer pessoa ativa.
+> Vale em etapa aprovada (é endereçamento), não em processo cancelado/inativo.
+> Como `Processo.responsavelId`, **não restringe quem marca** o item. A tela
+> escreve sempre "Nome — Área" (`rotuloResponsavel`); a escolha que saiu da área
+> continua visível como "(fora da área)" em vez de sumir. `responsavelId` é campo
+> de microetapa: entra nos seis pontos de cópia, como `areaId`.
+>
+> Duas regras de "manter não é escolher": a cópia da sugestão para o processo
+> passa por `sugestaoValida()` — pessoa que saiu da área ou da equipe vira `null`,
+> em vez de o processo nascer com um dono que a régua recusaria; e salvar uma
+> versão editável (`substituirEtapas`) não reconfere área nem par pessoa+área já
+> gravados (`conferirDefinicao(..., gravadas)`), senão uma desativação posterior
+> travaria qualquer edição da trilha.
+
 **`PapelFuncional` NÃO é `Role`. Nunca cruze os dois.** `Role`
 (ADMIN/FUNCIONARIO/CLIENTE) decide o que a pessoa alcança no sistema;
 `PapelFuncional` (CLIENTE/TECNICO/QUALIDADE/AUDITOR/DIRETORIA) decide de quem é
@@ -1534,7 +1572,9 @@ repositório de conta pessoal — a anotação anterior, de que estaria bloquead
 permissão, não vale mais.
 
 Desde 12/11/2026 há três branches protegidas pelo mesmo ruleset: `main` (integração,
-publica na Vercel), `qa` (homologação) e `prod` (a versão no ar no VPS da Locaweb). O
+só CI), `qa` (homologação — **publica na Vercel + Supabase desde 06/12/2026**, quando a
+branch de produção dos dois projetos da Vercel passou de `main` para `qa`) e `prod` (a
+versão no ar no VPS da Locaweb). O
 código anda `main` → `qa` → `prod`, sempre por PR — ver "Fluxo de contribuição" no `README.md`.
 
 Na prática: **todo trabalho vai por branch + PR**, o merge espera os dois jobs do CI, e
@@ -1602,7 +1642,7 @@ tratado, lembre que remover num commit novo não limpa o histórico.
 
 ## 8. Documentação de referência
 
-- **`DEPLOY.md`** — publicação: Parte I (Vercel + Supabase, push em `main`), Parte II
+- **`DEPLOY.md`** — publicação: Parte I (Vercel + Supabase = homologação, push em `qa`), Parte II
   (hospedagem própria com FTP, do legado) e Parte III (VPS Locaweb, CD a partir de `prod`).
 - **`DOCUMENTACAO.md`** (~150 KB, 17 seções) — a referência completa: arquitetura, modelo de
   dados campo a campo, referência da API endpoint a endpoint com contratos de payload,

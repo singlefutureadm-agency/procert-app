@@ -2684,6 +2684,18 @@ depois é `certbot --nginx`), SMTP (`MAIL_USER`/`MAIL_PASS` vazios: e-mail só v
 e **backup agendado do banco** — hoje uma falha de disco perde os dados do VPS. *Gatilho:
 antes de o VPS virar o endereço que os clientes usam.* Ver `DEPLOY.md`, Parte III §4.
 
+> **Backup diário — decidido em 05/12/2026 como implementação futura, não agora.**
+> Escopo previsto: `pg_dump -Fc` do banco local, agendado (cron/systemd timer)
+> às 02:00, antes da expiração de certificados das 03:00; retenção de 7 diários
+> + 4 semanais; **cópia fora do VPS** (dump só no mesmo disco não sobrevive à
+> falha de disco); `/opt/procert/uploads` junto, porque o banco aponta para
+> esses arquivos; e um **teste de restauração** documentado num banco à parte
+> — backup que nunca foi restaurado não prova nada. Instalação no servidor é
+> manual, como o `procert-deploy.sh`.
+> Além da falha de disco, é a rede de proteção contra o que um rollback de
+> código grava sem conhecer os campos novos (`DEPLOY.md`, Parte III, "Regra:
+> corrigir para a frente").
+
 **2. ~~Teste no frontend~~ — FEITO.** Hoje são 165 testes cobrindo o que quebra em silêncio, e
 `npm test` no job do frontend do CI. Ver §14 para o critério de escolha e a lista.
 

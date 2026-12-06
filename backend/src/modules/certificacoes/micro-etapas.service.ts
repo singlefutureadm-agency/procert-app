@@ -10,6 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { UsuarioAutenticado } from '../../common/decorators/current-user.decorator';
 import { DocumentosCertificacaoService } from './documentos.service';
 import { garantirProcessoAberto, marcosDaTransicao } from './certificacoes.service';
+import { conferirResponsaveis } from '../areas/areas.service';
 
 /**
  * Resolve a política de aprovação automática de um processo.
@@ -80,6 +81,58 @@ export class MicroEtapasService {
     private readonly prisma: PrismaService,
     private readonly documentos: DocumentosCertificacaoService,
   ) {}
+
+  /**
+   * Define a pessoa responsável por um item do checklist deste processo.
+   *
+   * Vale em etapa aprovada também: é endereçamento, não avaliação, e não muda
+   * nada do que a aprovação afirmou. Processo cancelado ou inativo recusa, como
+   * toda escrita na trilha.
+   */
+  async definirResponsavel(
+    id: number,
+    responsavelId: number | null,
+    usuario: UsuarioAutenticado,
+  ) {
+    if (usuario.role === Role.CLIENTE) {
+      throw new ForbiddenException('Clientes não distribuem o trabalho da equipe.');
+    }
+
+    const micro = await this.prisma.microEtapaCertificacao.findUnique({
+      where: { id },
+      select: {
+        nome: true,
+        areaId: true,
+        certificacao: {
+          select: {
+            etapa: { select: { areaId: true } },
+            processo: { select: { canceladoEm: true, status: true } },
+          },
+        },
+      },
+    });
+    if (!micro) {
+      throw new NotFoundException(`Microetapa ${id} não encontrada.`);
+    }
+    garantirProcessoAberto(micro.certificacao.processo);
+
+    await conferirResponsaveis(this.prisma, [
+      {
+        responsavelId,
+        areaId: micro.areaId ?? micro.certificacao.etapa.areaId,
+        item: micro.nome,
+      },
+    ]);
+
+    return this.prisma.microEtapaCertificacao.update({
+      where: { id },
+      data: { responsavelId },
+      select: {
+        id: true,
+        responsavel: { select: { id: true, nome: true } },
+      },
+    });
+  }
 
   /**
    * Marca ou desmarca uma microetapa.

@@ -27,12 +27,21 @@ documento tem duas partes, e a ordem importa:
 | Arquivos enviados | Supabase Storage | buckets `procert-publico` e `procert-privado` |
 
 Os dois projetos da Vercel apontam para **o mesmo repositório**, com
-`rootDirectory` diferente (`backend/` e `frontend/`) e branch de produção `main`.
+`rootDirectory` diferente (`backend/` e `frontend/`) e branch de produção **`qa`**
+(era `main` até 06/12/2026).
+
+> **A Vercel + Supabase é o ambiente de HOMOLOGAÇÃO**, não a produção dos
+> clientes — essa é o VPS (Parte III). O "Production" do vocabulário da Vercel
+> quer dizer só "o deploy do domínio fixo `procert-app.vercel.app`". Desde
+> 06/12/2026 ele acompanha a branch `qa`, para que o fluxo
+> `main` → `qa` → `prod` tenha um ambiente de verdade em cada degrau: `main`
+> só integra (CI), `qa` publica na Vercel, `prod` publica no VPS. Os deploys de
+> *preview* (branch ou PR) não têm variáveis de ambiente e não sobem a API.
 
 ## 2. Como uma mudança vai ao ar
 
-**Push em `main` publica em produção.** Push em branch ou PR publica um
-*preview*. Não há passo manual — a integração com o GitHub faz o deploy sozinha,
+**Push em `qa` publica** (o PR `main` → `qa`). Push em `main`, em branch ou
+PR publica só um *preview*, que não sobe a API por falta de variáveis. Não há passo manual — a integração com o GitHub faz o deploy sozinha,
 **migration incluída**: desde 26/08/2026 o build de produção roda
 `prisma migrate deploy` antes de compilar (§5), e reprova se ela não aplicar.
 
@@ -625,6 +634,31 @@ Republicar sem commit novo: Actions → CD VPS → *Run workflow* na branch `pro
 O rollback automático volta o **código**, não o schema: migration é
 forward-only. Migration destrutiva (DROP, RENAME sem expand-contract) precisa de
 janela combinada, não deste fluxo.
+
+### Regra: corrigir para a frente, não voltar versão
+
+A versão anterior **fica no ar até o próximo deploy** — o rollback não dura 60 s.
+Nesse intervalo ela grava contra o schema novo, sem conhecer o que o código novo
+acrescentou, e o que ela escreve perde esses campos em silêncio. Exemplo real
+(05/12/2026): com o código anterior ao responsável por microetapa, editar uma
+trilha apaga a sugestão de responsável dos itens, e processo aberto nasce sem
+ninguém. As áreas não se perdem só porque o trigger `sincroniza_area_legado`
+cobre esse caso; o resto não tem cobertura equivalente.
+
+Por isso:
+
+1. **Rollback é só para API que não sobe** — o automático do `/api/health`, ou
+   erro que impede o uso (login quebrado, tela essencial em 500).
+2. **Erro de regra, de tela ou de texto se corrige com deploy novo**:
+   branch de correção → `main` → `qa` → `prod`, sem voltar versão.
+3. **Se voltar versão for inevitável**: avise a equipe para **não editar
+   trilhas** nem reiniciar trilha de processo até o deploy corrigido, e
+   suba a correção o quanto antes — o intervalo é o tamanho do estrago.
+4. **O risco é temporário**: depois de um deploy estável seguinte, a versão
+   de volta já conhece os campos novos e o problema deixa de existir.
+
+O mesmo vale para o *Instant Rollback* da Vercel, que volta o código e mantém o
+banco.
 
 ## 3. A chave de deploy
 

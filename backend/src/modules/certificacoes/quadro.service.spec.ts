@@ -1,7 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import {
   FaseProcesso,
-  PapelFuncional,
   StatusCertificacao,
 } from '@prisma/client';
 
@@ -35,7 +34,8 @@ const linha = (extra: Record<string, unknown> = {}) => ({
   etapa_id: 10,
   etapa_nome: 'Ensaios laboratoriais',
   etapa_status: StatusCertificacao.EM_ANDAMENTO,
-  papel_responsavel: PapelFuncional.TECNICO,
+  area_id: 2,
+  area_nome: 'Técnico',
   prazo_sla_horas: null,
   iniciada_em: null,
   total_etapas: 4n,
@@ -133,7 +133,8 @@ describe('QuadroService', () => {
           etapa_id: null,
           etapa_nome: null,
           etapa_status: null,
-          papel_responsavel: null,
+          area_id: null,
+          area_nome: null,
           coluna: FaseProcesso.ABERTURA,
         }),
       ] as never);
@@ -241,7 +242,7 @@ describe('QuadroService', () => {
   /**
    * O DONO do processo no cartão — a pessoa, não a área.
    *
-   * `responsavel` e `etapaAtual.papelResponsavel` são informações diferentes e
+   * `responsavel` e `etapaAtual.area` são informações diferentes e
    * viajam juntas: "é do Carlos, e agora está na mão da Qualidade". Colapsar as
    * duas num campo só não daria erro — daria um quadro que responde uma
    * pergunta e cala a outra.
@@ -276,21 +277,22 @@ describe('QuadroService', () => {
       expect((await cartaoDe()).responsavel).toBeNull();
     });
 
-    it('o dono do processo não substitui o papel funcional da etapa', async () => {
-      // Os dois eixos são independentes: Role decide acesso, PapelFuncional
+    it('o dono do processo não substitui a área da etapa', async () => {
+      // Os dois eixos são independentes: Role decide acesso, a área
       // decide de que área é a etapa, e este campo decide de quem é o processo.
       banco.prisma.$queryRaw.mockResolvedValue([
         linha({
           responsavel_id: 3,
           responsavel_nome: 'Carlos Técnico',
-          papel_responsavel: PapelFuncional.QUALIDADE,
+          area_id: 3,
+          area_nome: 'Qualidade',
         }),
       ] as never);
 
       const cartao = await cartaoDe();
 
       expect(cartao.responsavel?.nome).toBe('Carlos Técnico');
-      expect(cartao.etapaAtual?.papelResponsavel).toBe(PapelFuncional.QUALIDADE);
+      expect(cartao.etapaAtual?.area).toEqual({ id: 3, nome: 'Qualidade' });
     });
 
     it('o filtro por responsável vai como parâmetro, nunca interpolado', async () => {

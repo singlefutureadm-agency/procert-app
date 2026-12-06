@@ -35,6 +35,8 @@ const TABELAS = [
   'processos',
   'modelos_micro_etapa',
   'modelos_etapa',
+  'funcionarios_areas',
+  'areas',
   'modelos_trilha',
   'categorias_processo',
   'trilhas',

@@ -3,9 +3,9 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { FaseProcesso, PapelFuncional, TipoEtapa } from '@prisma/client';
+import { FaseProcesso, TipoEtapa } from '@prisma/client';
 
-import { ModelosTrilhaService } from './modelos-trilha.service';
+import { conferirDefinicao, ModelosTrilhaService } from './modelos-trilha.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { criarPrismaMock, PrismaMock } from '../../testing/prisma.mock';
 
@@ -23,7 +23,7 @@ const etapaDoModelo = (
   descricao: null,
   tipo: TipoEtapa.DOCUMENTAL,
   obrigatoria: true,
-  papelResponsavel: null,
+  areaId: null,
   fase: FaseProcesso.ABERTURA,
   prazoSlaHoras: null,
   exigeDocumento: false,
@@ -106,20 +106,31 @@ describe('ModelosTrilhaService', () => {
       expect(criadas[0]).not.toHaveProperty('id');
     });
 
-    it('versionar preserva `papelResponsavel` e `fase` das etapas', async () => {
+    it('versionar preserva a área e a `fase` das etapas', async () => {
       // A cópia em `criarVersao` é campo a campo, e campo que ficar de fora
       // some SEM ERRO: a versão nova nasce com o default do schema
-      // (papel nulo, fase ABERTURA) e a trilha "perde" a configuração em
+      // (área nula, fase ABERTURA) e a trilha "perde" a configuração em
       // silêncio. Só se descobre olhando a tela depois de publicar.
       banco.prisma.modeloTrilha.findFirst.mockResolvedValue({
         ...vigente,
         etapas: [
           etapaDoModelo('Auditoria de fábrica', 1, {
-            papelResponsavel: PapelFuncional.AUDITOR,
+            areaId: 4,
             fase: FaseProcesso.AMOSTRAGEM_AUDITORIA,
+            // O responsável sugerido do item viaja junto: ficar de fora faria a
+            // versão nova nascer sem ninguém, em silêncio.
+            microEtapas: [
+              {
+                nome: 'Visitar fábrica',
+                areaId: null,
+                responsavelId: 7,
+                prazoSlaHoras: null,
+                exigeDocumento: false,
+              },
+            ],
           }),
           etapaDoModelo('Decisão de certificação', 2, {
-            papelResponsavel: PapelFuncional.DIRETORIA,
+            areaId: 5,
             fase: FaseProcesso.EMISSAO,
             prazoSlaHoras: 72,
           }),
@@ -135,12 +146,15 @@ describe('ModelosTrilhaService', () => {
       expect(criadas).toEqual([
         expect.objectContaining({
           nome: 'Auditoria de fábrica',
-          papelResponsavel: PapelFuncional.AUDITOR,
+          areaId: 4,
           fase: FaseProcesso.AMOSTRAGEM_AUDITORIA,
+          microEtapas: {
+            create: [expect.objectContaining({ nome: 'Visitar fábrica', responsavelId: 7 })],
+          },
         }),
         expect.objectContaining({
           nome: 'Decisão de certificação',
-          papelResponsavel: PapelFuncional.DIRETORIA,
+          areaId: 5,
           fase: FaseProcesso.EMISSAO,
           prazoSlaHoras: 72,
         }),
@@ -555,5 +569,49 @@ describe('ModelosTrilhaService', () => {
 
       await expect(servico.removerVersao(80)).rejects.toThrow(ConflictException);
     });
+  });
+});
+
+/**
+ * A tela reenvia a versão inteira ao salvar. O que já estava gravado não é
+ * reconferido: uma área ou pessoa desativada depois travaria qualquer edição
+ * da trilha por um motivo que ninguém escolheu agora.
+ */
+describe('conferirDefinicao — o que já estava gravado', () => {
+  let banco: PrismaMock;
+  let prisma: PrismaService;
+  const etapas = [
+    {
+      nome: 'Ensaio',
+      areaId: 9,
+      microEtapas: [{ nome: 'Receber amostra', responsavelId: 7 }],
+    },
+  ] as never;
+
+  beforeEach(() => {
+    banco = criarPrismaMock();
+    prisma = banco.prisma as unknown as PrismaService;
+  });
+
+  it('área e pessoa mantidas não são consultadas', async () => {
+    await conferirDefinicao(prisma, etapas, [
+      { areaId: 9, microEtapas: [{ areaId: null, responsavelId: 7 }] },
+    ]);
+    expect(banco.prisma.area.findMany).not.toHaveBeenCalled();
+    expect(banco.prisma.funcionario.findMany).not.toHaveBeenCalled();
+  });
+
+  it('a mesma pessoa numa área NOVA é escolha nova e é conferida', async () => {
+    banco.prisma.area.findMany.mockResolvedValue([
+      { id: 9, nome: 'Técnico', cliente: false, status: 'ATIVO' },
+    ] as never);
+    banco.prisma.funcionario.findMany.mockResolvedValue([
+      { id: 7, nome: 'Carlos', status: 'ATIVO', areas: [{ areaId: 3 }] },
+    ] as never);
+    await expect(
+      conferirDefinicao(prisma, etapas, [
+        { areaId: 3, microEtapas: [{ areaId: null, responsavelId: 7 }] },
+      ]),
+    ).rejects.toThrow('não faz parte da área "Técnico"');
   });
 });

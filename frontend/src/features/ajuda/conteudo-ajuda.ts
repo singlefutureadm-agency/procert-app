@@ -785,6 +785,34 @@ export const AJUDA_TELAS: ConteudoAjuda[] = [
     ],
   },
   {
+    rota: '/equipe/areas',
+    titulo: 'Áreas de trabalho',
+    resumo:
+      'As áreas do organismo — Técnico, Qualidade, Auditoria e outras — usadas nas etapas da trilha e no cadastro de cada pessoa.',
+    topicos: [
+      {
+        titulo: 'Área não é permissão',
+        texto:
+          'A área diz de quem é a etapa no fluxo. O que a pessoa alcança no painel continua decidido pelo papel (Funcionário ou Administrador).',
+      },
+      {
+        titulo: 'Uma pessoa pode estar em várias áreas',
+        texto:
+          'O vínculo se faz no cadastro da pessoa, em Equipe interna. É ele que diz quem pode ficar responsável por um item do checklist daquela área.',
+      },
+      {
+        titulo: 'Desative em vez de excluir',
+        texto:
+          'Área usada em alguma trilha ou processo não pode ser excluída: o histórico precisa continuar dizendo de quem era cada etapa. Desativada, ela some das listas de escolha e o que já aponta para ela continua igual.',
+      },
+      {
+        titulo: 'A área Cliente é fixa',
+        texto:
+          'Marca as etapas que dependem do próprio cliente. Pode ser renomeada, mas não desativada, excluída nem atribuída a alguém da equipe.',
+      },
+    ],
+  },
+  {
     rota: '/equipe/novo',
     titulo: 'Cadastrar pessoa na equipe',
     resumo: 'Criação de um acesso interno, com papel de funcionário ou administrador.',
