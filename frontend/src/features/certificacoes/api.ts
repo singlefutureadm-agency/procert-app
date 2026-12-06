@@ -35,6 +35,8 @@ export interface ResultadoMicroEtapa {
   aviso: string | null;
   concluidas: number;
   total: number;
+  /** Quem foi avisado de que o próximo item é a vez dele. Diga na tela. */
+  avisados: string[];
 }
 
 export interface FiltrosQuadro {

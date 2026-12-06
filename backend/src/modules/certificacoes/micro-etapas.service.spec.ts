@@ -10,7 +10,9 @@ import {
   aprovacaoAutomaticaDoProcesso,
   MicroEtapasService,
 } from './micro-etapas.service';
+import { textoMicroEtapaLiberada } from './proxima-microetapa';
 import { DocumentosCertificacaoService } from './documentos.service';
+import { NotificacoesService } from '../notificacoes/notificacoes.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { criarPrismaMock, PrismaMock } from '../../testing/prisma.mock';
 import { admin, cliente } from '../../testing/usuarios.fixture';
@@ -24,6 +26,7 @@ describe('MicroEtapasService', () => {
   let servico: MicroEtapasService;
   let banco: PrismaMock;
   let documentos: jest.Mocked<DocumentosCertificacaoService>;
+  let notificacoes: jest.Mocked<NotificacoesService>;
 
   /** Microetapa com o processo em volta, do jeito que o service a consulta. */
   const microNoBanco = (extra: {
@@ -43,11 +46,13 @@ describe('MicroEtapasService', () => {
   } = {}) => ({
     id: 5,
     nome: 'Certificado de calibração',
+    ordem: 2,
     concluida: extra.concluida ?? false,
     exigeDocumento: extra.itemPedeDocumento ?? false,
     certificacaoId: 10,
     certificacao: {
       id: 10,
+      ordem: 3,
       status: extra.statusEtapa ?? StatusCertificacao.EM_ANDAMENTO,
       iniciadaEm: new Date('2026-09-01T08:00:00Z'),
       etapa: {
@@ -75,6 +80,7 @@ describe('MicroEtapasService', () => {
     jest.clearAllMocks();
     banco = criarPrismaMock();
     documentos = mockDeep<DocumentosCertificacaoService>();
+    notificacoes = mockDeep<NotificacoesService>();
     documentos.etapasSemDocumento.mockResolvedValue([]);
     // A trava da aprovação relê o status sob `FOR UPDATE`; por padrão ele não
     // mudou desde a leitura (o EM_ANDAMENTO de `microNoBanco`).
@@ -85,6 +91,7 @@ describe('MicroEtapasService', () => {
     servico = new MicroEtapasService(
       banco.prisma as unknown as PrismaService,
       documentos,
+      notificacoes,
     );
   });
 
@@ -182,7 +189,7 @@ describe('MicroEtapasService', () => {
       await servico.alternar(5, true, admin());
 
       const dados =
-        banco.prisma.microEtapaCertificacao.update.mock.calls[0][0].data;
+        banco.tx.microEtapaCertificacao.update.mock.calls[0][0].data;
       expect(dados.concluida).toBe(true);
       expect(dados.concluidaEm).toBeInstanceOf(Date);
       expect(dados.concluidaPorNome).toBe('Ana Administradora');
@@ -199,7 +206,7 @@ describe('MicroEtapasService', () => {
       await servico.alternar(5, false, admin());
 
       const dados =
-        banco.prisma.microEtapaCertificacao.update.mock.calls[0][0].data;
+        banco.tx.microEtapaCertificacao.update.mock.calls[0][0].data;
       expect(dados.concluida).toBe(false);
       expect(dados.concluidaEm).toBeNull();
       expect(dados.concluidaPorId).toBeNull();
@@ -217,7 +224,309 @@ describe('MicroEtapasService', () => {
       await expect(servico.alternar(5, false, admin())).rejects.toThrow(
         BadRequestException,
       );
-      expect(banco.prisma.microEtapaCertificacao.update).not.toHaveBeenCalled();
+      expect(banco.tx.microEtapaCertificacao.update).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * Concluir um item entrega o próximo a quem é dono dele. O aviso nasce no
+   * mesmo commit da marcação — por isso as asserções olham o `tx`.
+   */
+  describe('aviso ao responsável do próximo item', () => {
+    const proximoItem = (responsavelId: number | null, etapa = 'Ensaios laboratoriais') => ({
+      nome: 'Relatório de ensaio',
+      responsavelId,
+      responsavel: responsavelId ? { nome: `Pessoa ${responsavelId}` } : null,
+      prazoSlaHoras: 24,
+      certificacao: { etapa: { nome: etapa }, processo: { nome: 'Tomada industrial' } },
+    });
+
+    /** Avisos que chegaram a `gravar`, e se foi com o cliente de transação. */
+    const avisosGravados = () =>
+      notificacoes.gravar.mock.calls.map(([cliente, avisos]) => ({
+        // `tx` chega embrulhado no Proxy que registra chamadas: basta não ser o `prisma`.
+        naTransacao: cliente !== undefined && cliente !== banco.prisma,
+        avisos,
+      }));
+
+    it('concluir avisa o responsável do próximo item aberto da etapa', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco() as never,
+      );
+      banco.tx.microEtapaCertificacao.findFirst.mockResolvedValue(
+        proximoItem(7) as never,
+      );
+      checklist(1, 1);
+
+      await servico.alternar(5, true, admin());
+
+      const busca = banco.tx.microEtapaCertificacao.findFirst.mock.calls[0][0];
+      expect(busca?.where).toStrictEqual({
+        certificacaoId: 10,
+        ordem: { gt: 2 },
+        concluida: false,
+      });
+      const [gravado] = avisosGravados();
+      expect(gravado.naTransacao).toBe(true);
+      expect(gravado.avisos).toHaveLength(1);
+      expect(gravado.avisos[0]).toMatchObject({
+        destinatarioId: 7,
+        tipo: 'MICROETAPA_LIBERADA',
+        processoId: 1,
+        titulo: 'Sua vez: "Relatório de ensaio" em "Tomada industrial"',
+      });
+    });
+
+    it('devolve à tela o nome de quem foi avisado', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco() as never,
+      );
+      banco.tx.microEtapaCertificacao.findFirst.mockResolvedValue(
+        proximoItem(7) as never,
+      );
+      checklist(1, 1);
+
+      const resultado = await servico.alternar(5, true, admin());
+
+      expect(resultado.avisados).toStrictEqual(['Pessoa 7']);
+    });
+
+    it('ninguém avisado (dono é quem marcou) devolve lista vazia', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco() as never,
+      );
+      banco.tx.microEtapaCertificacao.findFirst.mockResolvedValue(
+        proximoItem(admin().id) as never,
+      );
+      checklist(1, 1);
+
+      expect((await servico.alternar(5, true, admin())).avisados).toStrictEqual([]);
+    });
+
+    it('próximo item sem responsável não avisa ninguém', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco() as never,
+      );
+      banco.tx.microEtapaCertificacao.findFirst.mockResolvedValue(
+        proximoItem(null) as never,
+      );
+      checklist(1, 1);
+
+      await servico.alternar(5, true, admin());
+
+      expect(avisosGravados()[0].avisos).toStrictEqual([]);
+    });
+
+    it('quem conclui e é dono do próximo não recebe o eco', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco() as never,
+      );
+      banco.tx.microEtapaCertificacao.findFirst.mockResolvedValue(
+        proximoItem(admin().id) as never,
+      );
+      checklist(1, 1);
+
+      await servico.alternar(5, true, admin());
+
+      expect(avisosGravados()[0].avisos).toStrictEqual([]);
+    });
+
+    it('desmarcar ou remarcar item já concluído não avisa', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco({ concluida: true }) as never,
+      );
+      checklist(1, 1);
+
+      await servico.alternar(5, false, admin());
+      await servico.alternar(5, true, admin());
+
+      expect(banco.tx.microEtapaCertificacao.findFirst).not.toHaveBeenCalled();
+      expect(notificacoes.gravar).not.toHaveBeenCalled();
+    });
+
+    it('etapa aprovada pelo checklist avisa o 1º item aberto da etapa seguinte', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco() as never,
+      );
+      // No mesmo checklist não sobra item; na etapa seguinte, sim.
+      banco.tx.microEtapaCertificacao.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(proximoItem(8, 'Auditoria de fábrica') as never);
+      banco.tx.certificacaoProcesso.findFirst.mockResolvedValue({ id: 11 } as never);
+      checklist(3, 0);
+
+      const resultado = await servico.alternar(5, true, admin());
+
+      expect(resultado.etapaAprovada).toBe(true);
+      const etapa = banco.tx.certificacaoProcesso.findFirst.mock.calls[0][0];
+      expect(etapa?.where).toStrictEqual({
+        processoId: 1,
+        ordem: { gt: 3 },
+        status: { not: StatusCertificacao.APROVADO },
+      });
+      // `gravar` ignora lista vazia; a da marcação (nada no mesmo checklist) fica de fora.
+      const gravados = avisosGravados().filter((g) => g.avisos.length);
+      expect(gravados).toHaveLength(1);
+      expect(gravados[0].naTransacao).toBe(true);
+      expect(gravados[0].avisos[0]).toMatchObject({ destinatarioId: 8 });
+      expect(gravados[0].avisos[0].detalhe).toContain('na etapa Auditoria de fábrica');
+    });
+
+    it('aviso igual ainda não lido não se repete (desmarcar e marcar de novo)', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco() as never,
+      );
+      banco.tx.microEtapaCertificacao.findFirst.mockResolvedValue(
+        proximoItem(7) as never,
+      );
+      banco.tx.notificacao.findFirst.mockResolvedValue({ id: 99 } as never);
+      checklist(1, 1);
+
+      await servico.alternar(5, true, admin());
+
+      const filtro = banco.tx.notificacao.findFirst.mock.calls[0][0]?.where;
+      expect(filtro).toMatchObject({ destinatarioId: 7, lidaEm: null, processoId: 1 });
+      expect(avisosGravados()[0].avisos).toStrictEqual([]);
+    });
+
+    it('checklist fechado SEM aprovação não entrega a etapa seguinte', async () => {
+      // Política manual: a etapa seguinte ainda não começou.
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco({ aprovacaoTrilha: false }) as never,
+      );
+      checklist(3, 0);
+
+      await servico.alternar(5, true, admin());
+
+      expect(banco.tx.certificacaoProcesso.findFirst).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * Marcar um item é começar a etapa. Sem isso, o quadro mostrava "não
+   * iniciada" com metade do checklist feito.
+   */
+  describe('etapa PENDENTE começa ao marcar o primeiro item', () => {
+    it('vira EM_ANDAMENTO no mesmo commit, com histórico e iniciadaEm', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco({ statusEtapa: StatusCertificacao.PENDENTE }) as never,
+      );
+      (banco.tx.$queryRaw as unknown as jest.Mock).mockResolvedValueOnce([
+        { status: StatusCertificacao.PENDENTE },
+      ]);
+      checklist(1, 1);
+
+      await servico.alternar(5, true, admin());
+
+      const dados = banco.tx.certificacaoProcesso.update.mock.calls[0][0].data;
+      expect(dados.status).toBe(StatusCertificacao.EM_ANDAMENTO);
+      const historico = banco.tx.certificacaoHistorico.create.mock.calls[0][0].data;
+      expect(historico).toMatchObject({
+        statusAnterior: StatusCertificacao.PENDENTE,
+        statusNovo: StatusCertificacao.EM_ANDAMENTO,
+        alteradoPorNome: 'Ana Administradora',
+      });
+      expect(banco.prisma.certificacaoProcesso.update).not.toHaveBeenCalled();
+    });
+
+    it('fechar um checklist que estava PENDENTE ainda aprova', async () => {
+      // A aprovação confere o status lido; ele mudou na mesma marcação.
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco({ statusEtapa: StatusCertificacao.PENDENTE }) as never,
+      );
+      (banco.tx.$queryRaw as unknown as jest.Mock).mockResolvedValueOnce([
+        { status: StatusCertificacao.PENDENTE },
+      ]);
+      checklist(1, 0);
+
+      const resultado = await servico.alternar(5, true, admin());
+
+      expect(resultado.etapaAprovada).toBe(true);
+      const historicos = banco.tx.certificacaoHistorico.create.mock.calls.map(
+        ([a]) => `${a.data.statusAnterior}>${a.data.statusNovo}`,
+      );
+      expect(historicos).toStrictEqual(['PENDENTE>EM_ANDAMENTO', 'EM_ANDAMENTO>APROVADO']);
+    });
+
+    it('outra marcação já a iniciou: adota o gravado e ainda aprova', async () => {
+      // Dois últimos itens marcados juntos: a primeira tira de PENDENTE, a
+      // segunda fecha o checklist. Comparando com o PENDENTE lido antes,
+      // ninguém aprovava.
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco({ statusEtapa: StatusCertificacao.PENDENTE }) as never,
+      );
+      (banco.tx.$queryRaw as unknown as jest.Mock).mockResolvedValueOnce([
+        { status: StatusCertificacao.EM_ANDAMENTO, iniciadaEm: new Date('2026-12-06') },
+      ]);
+      checklist(2, 0);
+
+      const resultado = await servico.alternar(5, true, admin());
+
+      expect(resultado.etapaAprovada).toBe(true);
+      const historico = banco.tx.certificacaoHistorico.create.mock.calls[0][0].data;
+      expect(historico.statusAnterior).toBe(StatusCertificacao.EM_ANDAMENTO);
+    });
+
+    it('etapa mudada por outra pessoa no intervalo não é sobrescrita', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco({ statusEtapa: StatusCertificacao.PENDENTE }) as never,
+      );
+      (banco.tx.$queryRaw as unknown as jest.Mock).mockResolvedValueOnce([
+        { status: StatusCertificacao.REPROVADO },
+      ]);
+      checklist(1, 1);
+
+      await servico.alternar(5, true, admin());
+
+      expect(banco.tx.certificacaoProcesso.update).not.toHaveBeenCalled();
+    });
+
+    it('desmarcar não mexe no status', async () => {
+      banco.prisma.microEtapaCertificacao.findUnique.mockResolvedValue(
+        microNoBanco({ concluida: true, statusEtapa: StatusCertificacao.PENDENTE }) as never,
+      );
+      checklist(0, 2);
+
+      await servico.alternar(5, false, admin());
+
+      expect(banco.tx.$queryRaw).not.toHaveBeenCalled();
+      expect(banco.tx.certificacaoProcesso.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('textoMicroEtapaLiberada', () => {
+    const origem = { itemNome: 'Coleta de amostra', etapaNome: 'Ensaios' };
+
+    it('traz o prazo como data absoluta no fuso de Brasília', () => {
+      const { detalhe } = textoMicroEtapaLiberada(
+        origem,
+        { nome: 'Laudo', etapaNome: 'Ensaios', processoNome: 'Tomada', prazoSlaHoras: 48 },
+        'Ana',
+        new Date('2026-12-07T12:00:00Z'),
+      );
+      expect(detalhe).toBe(
+        'Ana concluiu "Coleta de amostra" (Ensaios). O próximo item é seu. ' +
+          'Prazo: 48 h, até 09/12/2026, 09:00.',
+      );
+    });
+
+    it('aprovação na linha do tempo (sem item) diz que a etapa foi aprovada', () => {
+      const { detalhe } = textoMicroEtapaLiberada(
+        { itemNome: null, etapaNome: 'Ensaios' },
+        { nome: 'Laudo', etapaNome: 'Auditoria', processoNome: 'Tomada', prazoSlaHoras: null },
+        'Ana',
+      );
+      expect(detalhe).toMatch(/^Ana aprovou a etapa Ensaios\. O próximo item, na etapa Auditoria,/);
+    });
+
+    it('diz quando não há prazo, em vez de omitir', () => {
+      const { detalhe } = textoMicroEtapaLiberada(
+        origem,
+        { nome: 'Laudo', etapaNome: 'Auditoria', processoNome: 'Tomada', prazoSlaHoras: null },
+        'Ana',
+      );
+      expect(detalhe).toContain('na etapa Auditoria,');
+      expect(detalhe).toContain('Sem prazo definido para este item.');
     });
   });
 
@@ -346,10 +655,15 @@ describe('MicroEtapasService', () => {
 
       // Fora do commit, uma falha deixaria a etapa aprovada sem rastro de quem
       // a aprovou.
+      // Duas transações: a marcação (com a busca do próximo item) e a
+      // aprovação, que entrega a etapa seguinte no mesmo commit dela.
       expect(banco.chamadasNaTransacao).toEqual([
+        'microEtapaCertificacao.update',
+        'microEtapaCertificacao.findFirst',
         '$queryRaw',
         'certificacaoProcesso.update',
         'certificacaoHistorico.create',
+        'certificacaoProcesso.findFirst',
       ]);
       expect(banco.prisma.certificacaoProcesso.update).not.toHaveBeenCalled();
     });
@@ -383,7 +697,7 @@ describe('MicroEtapasService', () => {
       await expect(servico.alternar(5, true, admin())).rejects.toThrow(
         BadRequestException,
       );
-      expect(banco.prisma.microEtapaCertificacao.update).not.toHaveBeenCalled();
+      expect(banco.tx.microEtapaCertificacao.update).not.toHaveBeenCalled();
     });
   });
 
@@ -410,7 +724,7 @@ describe('MicroEtapasService', () => {
         BadRequestException,
       );
       // E não grava nada: a recusa é antes da escrita.
-      expect(banco.prisma.microEtapaCertificacao.update).not.toHaveBeenCalled();
+      expect(banco.tx.microEtapaCertificacao.update).not.toHaveBeenCalled();
     });
 
     it('a mensagem diz que aceitar o documento não marca o item', async () => {
@@ -436,7 +750,7 @@ describe('MicroEtapasService', () => {
       await expect(servico.alternar(5, true, admin())).resolves.toMatchObject({
         etapaAprovada: false,
       });
-      expect(banco.prisma.microEtapaCertificacao.update).toHaveBeenCalled();
+      expect(banco.tx.microEtapaCertificacao.update).toHaveBeenCalled();
     });
 
     it('DESMARCAR é sempre permitido, mesmo sem documento aceito', async () => {
