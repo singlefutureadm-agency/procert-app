@@ -115,7 +115,15 @@ export interface CartaoQuadro {
     por: string | null;
   } | null;
   /** Checklist da ETAPA ATUAL. `total: 0` = etapa sem checklist definido. */
-  checklist: { concluidas: number; total: number };
+  checklist: {
+    concluidas: number;
+    total: number;
+    /**
+     * Os itens, na `ordem`, com o dono de cada um — o quadro é o overview da
+     * operação, e "2/3" não diz de quem é o que falta.
+     */
+    itens: ItemChecklistQuadro[];
+  };
   /**
    * `null` em processo concluído — ausência de sinal, que é diferente de VERDE.
    *
@@ -222,6 +230,7 @@ export class QuadroService {
 
     const limitePorFase = filtros.limitePorFase ?? 50;
     const linhas = await this.consultar(filtros, limitePorFase);
+    const itens = await this.itensDasEtapas(linhas);
 
     // Toda coluna aparece, inclusive vazia: uma fase que some da tela vira uma
     // etapa do processo que ninguém lembra que existe.
@@ -232,7 +241,9 @@ export class QuadroService {
         return {
           fase,
           total: Number(daColuna[0]?.total_da_coluna ?? 0),
-          cartoes: daColuna.map((linha) => this.paraCartao(linha)),
+          cartoes: daColuna.map((linha) =>
+            this.paraCartao(linha, itens.get(linha.etapa_id ?? 0) ?? []),
+          ),
         };
       }),
       limitePorFase,
@@ -242,7 +253,40 @@ export class QuadroService {
 
   // ------------------------------------------------------------- internos
 
-  private paraCartao(linha: LinhaQuadro): CartaoQuadro {
+  /**
+   * Itens do checklist da etapa atual de cada cartão, numa consulta só e fora
+   * do SQL do quadro: lá um JOIN com os itens multiplicaria a linha da etapa e
+   * inflaria toda contagem (ver o comentário de `micro_total`).
+   */
+  private async itensDasEtapas(
+    linhas: LinhaQuadro[],
+  ): Promise<Map<number, ItemChecklistQuadro[]>> {
+    const ids = linhas.flatMap((l) => (l.etapa_id ? [l.etapa_id] : []));
+    const porEtapa = new Map<number, ItemChecklistQuadro[]>();
+    if (ids.length === 0) return porEtapa;
+
+    const itens = await this.prisma.microEtapaCertificacao.findMany({
+      where: { certificacaoId: { in: ids } },
+      orderBy: [{ certificacaoId: 'asc' }, { ordem: 'asc' }],
+      select: {
+        id: true,
+        certificacaoId: true,
+        nome: true,
+        concluida: true,
+        prazoSlaHoras: true,
+        responsavel: { select: { id: true, nome: true } },
+      },
+    });
+    for (const { certificacaoId, ...item } of itens ?? []) {
+      porEtapa.set(certificacaoId, [...(porEtapa.get(certificacaoId) ?? []), item]);
+    }
+    return porEtapa;
+  }
+
+  private paraCartao(
+    linha: LinhaQuadro,
+    itens: ItemChecklistQuadro[],
+  ): CartaoQuadro {
     const totalEtapas = Number(linha.total_etapas);
     const etapasAprovadas = Number(linha.etapas_aprovadas);
 
@@ -283,6 +327,7 @@ export class QuadroService {
       checklist: {
         concluidas: Number(linha.micro_concluidas),
         total: Number(linha.micro_total),
+        itens,
       },
       // Processo encerrado não acende semáforo: `null` é ausência de sinal.
       // Processo encerrado OU cancelado não acende semáforo: `null` é ausência
@@ -508,6 +553,15 @@ export class QuadroService {
       ORDER BY coluna, posicao
     `);
   }
+}
+
+/** Um item do checklist da etapa atual, como o cartão o mostra. */
+export interface ItemChecklistQuadro {
+  id: number;
+  nome: string;
+  concluida: boolean;
+  prazoSlaHoras: number | null;
+  responsavel: { id: number; nome: string } | null;
 }
 
 /** Semáforo de aging a partir dos dias em aberto. Ver `ALERTAS_AGING`. */
