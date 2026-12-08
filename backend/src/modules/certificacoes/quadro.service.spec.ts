@@ -112,6 +112,36 @@ describe('QuadroService', () => {
       expect(coluna.cartoes[0].naoConformidadesAbertas).toBe(0);
     });
 
+    it('cartão traz os itens da etapa atual com o dono de cada um', async () => {
+      banco.prisma.$queryRaw.mockResolvedValue([
+        linha({ micro_total: 2n, micro_concluidas: 1n }),
+      ] as never);
+      banco.prisma.microEtapaCertificacao.findMany.mockResolvedValue([
+        { id: 1, certificacaoId: 10, nome: 'Receber amostra', concluida: true, prazoSlaHoras: 48, responsavel: { id: 4, nome: 'Bruno' } },
+        { id: 2, certificacaoId: 10, nome: 'Executar ensaio', concluida: false, prazoSlaHoras: null, responsavel: null },
+        { id: 3, certificacaoId: 99, nome: 'De outro cartão', concluida: false, prazoSlaHoras: null, responsavel: null },
+      ] as never);
+
+      const quadro = await servico.listar({}, admin());
+      const cartao = quadro.colunas.find(
+        (c) => c.fase === FaseProcesso.ENSAIOS_LABORATORIO,
+      )!.cartoes[0];
+
+      // Uma consulta para o quadro inteiro, pelas etapas atuais dos cartões.
+      expect(
+        banco.prisma.microEtapaCertificacao.findMany.mock.calls[0][0]!.where,
+      ).toStrictEqual({ certificacaoId: { in: [10] } });
+      expect(cartao.checklist.itens).toStrictEqual([
+        { id: 1, nome: 'Receber amostra', concluida: true, prazoSlaHoras: 48, responsavel: { id: 4, nome: 'Bruno' } },
+        { id: 2, nome: 'Executar ensaio', concluida: false, prazoSlaHoras: null, responsavel: null },
+      ]);
+    });
+
+    it('quadro vazio não consulta itens', async () => {
+      await servico.listar({}, admin());
+      expect(banco.prisma.microEtapaCertificacao.findMany).not.toHaveBeenCalled();
+    });
+
     it('progresso é percentual de aprovadas sobre o total', async () => {
       banco.prisma.$queryRaw.mockResolvedValue([
         linha({ total_etapas: 4n, etapas_aprovadas: 1n }),
