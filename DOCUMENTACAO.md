@@ -482,6 +482,30 @@ mesmo banco. Fora da transação, um envio podia concluir sem avisar ninguém, e
 Derivá-los na leitura faria renomear uma microetapa reescrever um aviso de três semanas
 atrás.
 
+#### "Sua vez" — `MICROETAPA_LIBERADA` (06/12/2026)
+
+A única exceção à regra 1: o destinatário é o **responsável DO ITEM**
+(`MicroEtapaCertificacao.responsavelId`), não o do processo, porque o item já tem dono
+próprio. As regras 2 e 3 continuam valendo. A regra mora em
+`certificacoes/proxima-microetapa.ts` (`avisosDaProxima`), fora dos services para não criar
+ciclo de injeção, e é gravada no mesmo `tx` do evento. Dois disparos:
+
+| Evento | Quem é avisado |
+|---|---|
+| **Concluir** um item (não remarcar, não desmarcar) | dono do próximo item ainda aberto do mesmo checklist, pela `ordem` |
+| **Aprovar** a etapa — pelo checklist ou à mão em `salvar`, uma vez por etapa que vira `APROVADO` | dono do 1º item aberto da próxima etapa não aprovada |
+
+Checklist fechado **sem** aprovação (política manual) não entrega a etapa seguinte: ela
+ainda não começou. Etapa seguinte sem checklist não avisa ninguém, e a busca não pula para
+a outra. Aviso idêntico ainda não lido não se repete — desmarcar e marcar de novo não enche
+a caixa. O `detalhe` traz quem concluiu (ou aprovou) e o prazo do item como **data
+absoluta**, contada do evento (`prazoSlaHoras`), em `America/Sao_Paulo`.
+
+Na tela: a marcação devolve `avisados` e um toast diz a quem o trabalho foi entregue;
+clicar no aviso abre o processo com `?foco=meu-item`, que rola até o 1º item aberto da
+pessoa logada, destaca e foca a caixa dele. Sem responsável nos itens a funcionalidade fica
+**muda** — é configuração (áreas da equipe e responsável sugerido na trilha), não defeito.
+
 #### O que trava o que
 
 | Tentativa | Resultado |
@@ -829,7 +853,11 @@ O coração do processo.
   é da cópia no processo (`MicroEtapaCertificacao`), não do catálogo. Fechar o último item
   aprova a etapa quando o processo está em aprovação automática — como efeito do **ato**,
   nunca como estado derivado — e a automação não contorna `exigeDocumento`; a resposta
-  traz `etapaAprovada` e, quando não aprovou, o `aviso` com o motivo.
+  traz `etapaAprovada`, o `aviso` com o motivo quando não aprovou, e `avisados` (nomes de
+  quem recebeu o "sua vez"). Concluir item em etapa `PENDENTE` a leva a `EM_ANDAMENTO` no
+  mesmo commit, com histórico e `iniciadaEm` (`FOR UPDATE`, adotando o status gravado se
+  outra marcação chegou antes); desmarcar não volta a `PENDENTE`. Etapa com checklist deixa
+  de contar como aprovação direta no relatório de ciclo.
 - `POST .../mover-fase` — destino do arrastar-e-soltar: marca `EM_ANDAMENTO` a primeira
   etapa não aprovada da fase e devolve à fila as que estavam em andamento antes dela. **Não
   aprova nada.**
