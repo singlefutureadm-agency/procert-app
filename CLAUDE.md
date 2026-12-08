@@ -612,6 +612,12 @@ O rótulo do filtro de `PapelFuncional` no quadro passou a ser **"Área da
 etapa"** no mesmo commit — dois filtros chamados "Responsável" na mesma barra
 deixavam as duas perguntas sem resposta.
 
+**O cartão mostra os itens do checklist da etapa atual com o dono de cada um**
+(07/12/2026; `checklist.itens`, até 5 no cartão e "+N" além). Os itens vêm de um
+`findMany` próprio por `certificacaoId in (...)`, **fora** do SQL do quadro — um JOIN lá
+multiplicaria a linha da etapa e inflaria as contagens. Item sem dono é dito ("Sem
+responsável"), não omitido.
+
 **A fase é DERIVADA da etapa atual, nunca gravada em `Processo`.** No Trello, a
 posição da lista e o progresso do checklist eram duas fontes mantidas à mão, e
 divergiam. A coluna do quadro sai da etapa atual pela mesma regra de

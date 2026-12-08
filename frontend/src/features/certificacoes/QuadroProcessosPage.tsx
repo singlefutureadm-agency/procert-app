@@ -483,21 +483,48 @@ function Cartao({
   );
 }
 
+/** Itens além deste número viram "+N" — o cartão é resumo, o modal é o detalhe. */
+const ITENS_NO_CARTAO = 5;
+
 /**
- * Progresso do checklist da etapa atual.
+ * Checklist da etapa atual: a contagem e, abaixo, cada item com o dono dele.
  *
  * Só aparece quando a etapa TEM checklist: "0 de 0" não informa nada e
- * sugeriria que falta fazer algo.
+ * sugeriria que falta fazer algo. Dentro de um `<button>` só cabe conteúdo de
+ * frase, por isso `<span>` e não `<ul>`.
  */
 function ProgressoChecklist({ cartao }: { cartao: CartaoQuadro }) {
-  const { concluidas, total } = cartao.checklist;
+  const { concluidas, total, itens } = cartao.checklist;
   if (total === 0 || cartao.concluido || cartao.cancelamento) return null;
+  const visiveis = itens.slice(0, ITENS_NO_CARTAO);
 
   return (
-    <p className="quadro__checklist texto-pequeno">
-      <Icone nome="check" />
-      Checklist {concluidas}/{total}
-    </p>
+    <span className="quadro__checklist texto-pequeno">
+      <span className="quadro__checklist-titulo">
+        <Icone nome="check" />
+        Checklist {concluidas}/{total}
+      </span>
+      {visiveis.map((item) => (
+        <span
+          key={item.id}
+          className={`quadro__item ${item.concluida ? 'quadro__item--feito' : ''}`}
+        >
+          <span className="quadro__item-marca" aria-hidden="true">
+            {item.concluida ? <Icone nome="check" /> : null}
+          </span>
+          <span className="quadro__item-nome">
+            {item.nome}
+          </span>
+          <span className="quadro__item-dono">
+            {/* Dito, e não omitido: item sem dono não avisa ninguém. */}
+            {item.responsavel?.nome ?? <span className="texto-fraco">Sem responsável</span>}
+          </span>
+        </span>
+      ))}
+      {itens.length > visiveis.length && (
+        <span className="texto-fraco">+{itens.length - visiveis.length} itens</span>
+      )}
+    </span>
   );
 }
 
