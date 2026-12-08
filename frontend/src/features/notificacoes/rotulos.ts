@@ -10,7 +10,24 @@ export const ROTULO_TIPO: Record<TipoNotificacao, string> = {
   DOCUMENTO_ENVIADO: 'Documento recebido',
   DOCUMENTO_ACEITO: 'Documento aceito',
   DOCUMENTO_RECUSADO: 'Documento recusado',
+  MICROETAPA_LIBERADA: 'Sua vez no checklist',
 };
+
+/**
+ * O toast de quem concluiu um item: a quem o trabalho foi entregue. `null`
+ * quando ninguém foi avisado — aí não há o que dizer.
+ */
+export function textoAvisados(nomes: string[]): string | null {
+  if (nomes.length === 0) return null;
+  const lista =
+    nomes.length === 1
+      ? nomes[0]
+      : `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
+  return `Aviso enviado a ${lista}: o próximo item do checklist está liberado.`;
+}
+
+/** Query string que faz a timeline rolar até o item da pessoa logada. */
+export const FOCO_MEU_ITEM = 'foco=meu-item';
 
 const MINUTO = 60_000;
 const HORA = 60 * MINUTO;

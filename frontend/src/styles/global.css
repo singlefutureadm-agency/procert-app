@@ -3385,6 +3385,14 @@ fieldset.secao-form legend {
 
 /* Riscado E esmaecido: o risco sozinho some para quem tem baixa visão, e a cor
    sozinha não distingue concluído de pendente sob daltonismo. */
+/* Item que o sino mandou abrir ("sua vez"): destaque que não depende só de
+   cor — a borda tem espessura própria e o foco vai para a caixa dele. */
+.processo__item--foco {
+  outline: 2px solid var(--cor-primaria);
+  outline-offset: 4px;
+  border-radius: var(--raio-xs);
+}
+
 .processo__item--feito span {
   text-decoration: line-through;
   color: var(--texto-suave);
@@ -3433,10 +3441,59 @@ fieldset.secao-form legend {
 /* Progresso do checklist no cartão do quadro. */
 .quadro__checklist {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 4px;
   margin: 0;
   color: var(--texto-suave);
+  text-align: left;
+}
+
+.quadro__checklist-titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Item do checklist no cartão: marca, nome e dono numa linha só. O nome
+   encolhe com reticências; o dono não some, porque é a informação do cartão. */
+.quadro__item {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.quadro__item-marca {
+  display: inline-grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+}
+
+.quadro__checklist .quadro__item-marca svg {
+  width: 10px;
+  height: 10px;
+}
+
+.quadro__item-nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--texto);
+}
+
+.quadro__item--feito .quadro__item-nome {
+  color: var(--texto-suave);
+  text-decoration: line-through;
+}
+
+.quadro__item-dono {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .quadro__checklist svg {

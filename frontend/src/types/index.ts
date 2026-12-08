@@ -71,7 +71,8 @@ interface PessoaBase {
 export type TipoNotificacao =
   | 'DOCUMENTO_ENVIADO'
   | 'DOCUMENTO_ACEITO'
-  | 'DOCUMENTO_RECUSADO';
+  | 'DOCUMENTO_RECUSADO'
+  | 'MICROETAPA_LIBERADA';
 
 /**
  * Aviso no painel, endereçado a UMA pessoa da equipe.
@@ -743,7 +744,18 @@ export interface CartaoQuadro {
   /** Processo interrompido. `null` = em andamento. Precede a fase. */
   cancelamento: { em: string; motivo: string | null; por: string | null } | null;
   /** Checklist da ETAPA ATUAL. `total: 0` = etapa sem checklist. */
-  checklist: { concluidas: number; total: number };
+  checklist: {
+    concluidas: number;
+    total: number;
+    /** Os itens, na ordem, com o dono de cada um. */
+    itens: {
+      id: number;
+      nome: string;
+      concluida: boolean;
+      prazoSlaHoras: number | null;
+      responsavel: { id: number; nome: string } | null;
+    }[];
+  };
   semaforo: SemaforoAging | null;
   sla: SituacaoSla;
   naoConformidadesAbertas: number;

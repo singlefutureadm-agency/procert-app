@@ -16,6 +16,7 @@ import { mensagemDeErro } from '@/lib/api';
 import { formatarPrazoSla } from '@/lib/formatadores';
 import { chaves } from '@/lib/queryClient';
 import type { CartaoQuadro, EtapaTimeline } from '@/types';
+import { textoAvisados } from '@/features/notificacoes/rotulos';
 import { certificacoesApi } from './api';
 import { esperandoAceite, situacaoDoPedido } from './pedidos';
 
@@ -77,6 +78,8 @@ export function ModalProcesso({
         // mostrá-lo, o usuário marca o último item e fica sem entender.
         toast.warning(resultado.aviso, { duration: 8000 });
       }
+      const avisados = textoAvisados(resultado.avisados);
+      if (avisados) toast.info(avisados);
       recarregar();
     },
     onError: (erro) =>
@@ -393,7 +396,16 @@ export function ChecklistEtapa({
 
           <ul className="processo__checklist">
             {etapa.microEtapas.map((micro) => (
-              <li key={micro.id}>
+              <li
+                key={micro.id}
+                // Alvo do "sua vez" do sino: a timeline rola até o 1º item
+                // aberto de quem está logado. Ver `focarMeuItem`.
+                data-meu-item={
+                  equipe && !micro.concluida && micro.responsavel?.id === usuario?.id
+                    ? ''
+                    : undefined
+                }
+              >
                 <label
                   className={`processo__item ${
                     micro.concluida ? 'processo__item--feito' : ''

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { useAuth } from '@/auth/useAuth';
@@ -29,6 +29,7 @@ import type {
   EtapaTimeline,
   StatusCertificacao,
 } from '@/types';
+import { FOCO_MEU_ITEM, textoAvisados } from '@/features/notificacoes/rotulos';
 import { certificacoesApi, type EtapaAlteracao } from './api';
 import { DocumentosEtapa } from './DocumentosEtapa';
 import { DocumentosSolicitados } from './DocumentosSolicitados';
@@ -184,6 +185,8 @@ function montarRascunho(etapas: EtapaTimeline[]): Rascunho {
 export function CertificacaoDetalhePage() {
   const { processoId } = useParams();
   const id = Number(processoId);
+  const [busca, setBusca] = useSearchParams();
+
   const { temPapel } = useAuth();
   const podeEditar = temPapel('ADMIN', 'FUNCIONARIO');
   const queryClient = useQueryClient();
@@ -221,6 +224,26 @@ export function CertificacaoDetalhePage() {
   useEffect(() => {
     if (data) setRascunho(montarRascunho(data.etapas));
   }, [data]);
+
+  // Veio do "sua vez" do sino: rola até o 1º item aberto de quem está logado
+  // e põe o foco na caixa dele. Uma vez só — o parâmetro sai da URL, senão
+  // cada recarga da certificação puxaria a tela de volta.
+  const focarMeuItem = busca.toString() === FOCO_MEU_ITEM;
+  useEffect(() => {
+    if (!data || !focarMeuItem) return;
+    const quadro = requestAnimationFrame(() => {
+      const item = document.querySelector<HTMLElement>('[data-meu-item]');
+      if (item) {
+        item.scrollIntoView({ block: 'center' });
+        item.classList.add('processo__item--foco');
+        item
+          .querySelector<HTMLInputElement>('input[type="checkbox"]')
+          ?.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      }
+      setBusca({}, { replace: true });
+    });
+    return () => cancelAnimationFrame(quadro);
+  }, [data, focarMeuItem, setBusca]);
 
   const salvar = useMutation({
     mutationFn: (alteracoes: EtapaAlteracao[]) =>
@@ -267,6 +290,8 @@ export function CertificacaoDetalhePage() {
       } else if (resultado.aviso) {
         toast.warning(resultado.aviso, { duration: 8000 });
       }
+      const avisados = textoAvisados(resultado.avisados);
+      if (avisados) toast.info(avisados);
       void queryClient.invalidateQueries({ queryKey: ['certificacoes'] });
       if (resultado.etapaAprovada) {
         void queryClient.invalidateQueries({ queryKey: ['processos'] });

@@ -105,6 +105,9 @@ enum TipoNotificacao {
   DOCUMENTO_ACEITO
   /// Um colega recusou um documento de um processo meu.
   DOCUMENTO_RECUSADO
+  /// Concluíram o item anterior do checklist: o próximo item em aberto, que é
+  /// meu, está liberado. Vai ao responsável DO ITEM, não ao do processo.
+  MICROETAPA_LIBERADA
 }
 
 enum StatusCertificado {
